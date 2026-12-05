@@ -62,6 +62,32 @@
       }
     }
   </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-10">
+
+  <!-- 1. 登入與註冊畫面 (未登入時顯示) -->
+  <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-3xl p-6 shadow-xl border border-slate-200">
+      <div class="text-center mb-5">
+        <div class="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-3 font-bold text-xl">
+          考
+        </div>
+        <h1 class="text-xl font-bold text-slate-800">辦道考核表</h1>
+        <p class="text-xs text-slate-500 mt-1">請選擇試算表人員名單登入，或建立新人員資料</p>
+      </div>
+
+      <!-- 登入 / 註冊 分頁切換鈕 -->
+      <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl mb-5">
+        <button type="button" id="tab-login-btn" onclick="switchAuthTab('login')"
+          class="py-2 rounded-xl text-xs font-bold bg-white text-indigo-600 shadow-xs transition">
+          人員登入
+        </button>
+        <button type="button" id="tab-register-btn" onclick="switchAuthTab('register')"
+          class="py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-700 transition">
+          首次註冊
+        </button>
+      </div>
+
       <!-- 表單 A：登入表單（從試算表讀取單位、區域、姓名連動選單） -->
       <form id="login-form" class="space-y-3.5">
         <div class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
@@ -337,7 +363,74 @@
     ]);
 
     let activeMeta = null;
-// ... existing code ... -->
+    let confirmActionType = null;
+
+    // 防止 XSS 的 HTML 跳脫函式
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    // 格式化時間顯示（避免試算表回傳完整日期字串過長）
+    function formatDisplayTime(timeVal) {
+      const str = String(timeVal || "").trim();
+      if (!str) return "";
+      const match = str.match(/(\d{1,2}:\d{2})/);
+      return match ? match[1] : str;
+    }
+
+    // 輕量級提示訊息框
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById("toast-box");
+      if (!box) return;
+      box.textContent = msg;
+      box.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.add("hidden");
+      }, 2800);
+    }
+
+    // 切換人員登入 / 首次註冊分頁
+    window.switchAuthTab = function(tab) {
+      const loginForm = document.getElementById("login-form");
+      const regForm = document.getElementById("register-form");
+      const loginBtn = document.getElementById("tab-login-btn");
+      const regBtn = document.getElementById("tab-register-btn");
+
+      document.getElementById("login-error").classList.add("hidden");
+      document.getElementById("register-error").classList.add("hidden");
+
+      if (tab === "login") {
+        loginForm.classList.remove("hidden");
+        regForm.classList.add("hidden");
+        loginBtn.className = "py-2 rounded-xl text-xs font-bold bg-white text-indigo-600 shadow-xs transition";
+        regBtn.className = "py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-700 transition";
+      } else {
+        loginForm.classList.add("hidden");
+        regForm.classList.remove("hidden");
+        regBtn.className = "py-2 rounded-xl text-xs font-bold bg-white text-emerald-600 shadow-xs transition";
+        loginBtn.className = "py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-700 transition";
+      }
+    };
+
+    // 載入指定帳號的本機快取狀態與標題
+    function loadUserLocalState(user) {
+      if (!user) return;
+      gridData = safeJsonParse(getUserStorageKey(user.account), {});
+      auditLogs = safeJsonParse(getUserLogsKey(user.account), []);
+      const savedTitle = localStorage.getItem(getUserTitleKey(user.account));
+      const titleEl = document.getElementById("sheet-title");
+      if (titleEl) {
+        titleEl.value = savedTitle || `【${user.name}】辦道考核表`;
+      }
+    }
+
     // --- 從 Google 試算表讀取已註冊人員名單（供登入連動選單使用） ---
     function parseUnitAndArea(rawUnitStr) {
       const str = String(rawUnitStr || "").trim();
