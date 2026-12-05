@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>執禮與勤務簽到系統 (個人專屬紀錄版)</title>
+  <title>辦道考核表 (個人專屬紀錄版)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
   <style>
@@ -62,84 +62,83 @@
       }
     }
   </style>
-</head>
-<body class="bg-slate-100 text-slate-800 min-h-screen pb-12">
-
-  <!-- 1. 登入與註冊畫面 (未登入時顯示) -->
-  <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4">
-    <div class="bg-white w-full max-w-md rounded-3xl p-6 sm:p-7 shadow-xl border border-slate-200">
-      <div class="text-center mb-5">
-        <div class="w-12 h-12 bg-indigo-600 text-white rounded-2xl flex items-center justify-center mx-auto mb-3 font-bold text-xl shadow-md">
-          簽
+      <!-- 表單 A：登入表單（從試算表讀取單位、區域、姓名連動選單） -->
+      <form id="login-form" class="space-y-3.5">
+        <div class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+          <span id="sheet-users-status" class="text-[11px] text-slate-500">準備載入試算表名單...</span>
+          <button type="button" onclick="fetchSheetUsers()"
+            class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 underline">
+            重新讀取名單
+          </button>
         </div>
-        <h1 class="text-xl font-bold text-slate-800">執禮與勤務簽到系統</h1>
-        <p class="text-xs text-slate-500 mt-1">雲端同步與執勤人員簽名紀錄平台</p>
-      </div>
 
-      <!-- 分頁切換按鈕：登入帳號 / 註冊新帳號 -->
-      <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl mb-5">
-        <button type="button" id="tab-login-btn" onclick="switchAuthTab('login')"
-          class="py-2 text-sm font-bold rounded-xl bg-white text-indigo-600 shadow-xs transition">
-          登入帳號
-        </button>
-        <button type="button" id="tab-register-btn" onclick="switchAuthTab('register')"
-          class="py-2 text-sm font-bold rounded-xl text-slate-500 hover:text-slate-700 transition">
-          註冊新帳號
-        </button>
-      </div>
-
-      <!-- 表單 A：登入表單 -->
-      <form id="login-form" class="space-y-4">
         <div>
-          <label for="login-account" class="block text-xs font-semibold text-slate-600 mb-1">登入帳號</label>
-          <input type="text" id="login-account" required autocomplete="username" placeholder="請輸入帳號（預設：admin）"
-            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-base" />
+          <label for="login-unit" class="block text-xs font-semibold text-slate-600 mb-1">1. 選擇單位</label>
+          <select id="login-unit" onchange="onLoginUnitChange()"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+            <option value="">載入中...</option>
+          </select>
         </div>
+
         <div>
-          <label for="login-password" class="block text-xs font-semibold text-slate-600 mb-1">登入密碼</label>
-          <input type="password" id="login-password" required autocomplete="current-password" placeholder="請輸入密碼（預設：1234）"
-            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-base" />
+          <label for="login-area" class="block text-xs font-semibold text-slate-600 mb-1">2. 選擇區域</label>
+          <select id="login-area" onchange="onLoginAreaChange()"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+            <option value="">請先選擇單位</option>
+          </select>
         </div>
+
+        <div>
+          <label for="login-account" class="block text-xs font-semibold text-slate-600 mb-1">3. 選擇姓名 <span class="text-rose-500">*</span></label>
+          <select id="login-account" required
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 outline-none text-sm font-semibold text-slate-800">
+            <option value="">請先選擇單位與區域</option>
+          </select>
+        </div>
+
         <div id="login-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-2.5"></div>
         <button type="submit" id="login-submit-btn"
           class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold py-3 rounded-xl shadow-md transition">
-          登入系統
+          進入考核表
         </button>
       </form>
 
-      <!-- 表單 B：註冊新帳號表單 -->
-      <form id="register-form" class="space-y-3.5 hidden">
+      <!-- 表單 B：註冊新帳號表單（僅單位單選、區域單選、姓名） -->
+      <form id="register-form" class="space-y-4 hidden">
         <div>
-          <label for="reg-account" class="block text-xs font-semibold text-slate-600 mb-1">登入帳號 <span class="text-rose-500">*</span></label>
-          <input type="text" id="reg-account" required placeholder="請設定英文或數字帳號（至少 3 碼）"
-            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none text-sm" />
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label for="reg-name" class="block text-xs font-semibold text-slate-600 mb-1">顯示姓名 <span class="text-rose-500">*</span></label>
-            <input type="text" id="reg-name" required placeholder="例如：王大明"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none text-sm" />
-          </div>
-          <div>
-            <label for="reg-unit" class="block text-xs font-semibold text-slate-600 mb-1">所屬單位 / 組別</label>
-            <input type="text" id="reg-unit" placeholder="選填（例如：執禮組）"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none text-sm" />
-          </div>
+          <label for="reg-unit" class="block text-xs font-semibold text-slate-600 mb-1">單位（單選）</label>
+          <select id="reg-unit"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+            <option value="">請選擇單位（選填）</option>
+            <option value="基礎忠恕">基礎忠恕</option>
+            <option value="發一崇德">發一崇德</option>
+            <option value="發一靈隱">發一靈隱</option>
+            <option value="發一天元">發一天元</option>
+            <option value="安東道場">安東道場</option>
+            <option value="其他單位">其他單位</option>
+          </select>
         </div>
         <div>
-          <label for="reg-password" class="block text-xs font-semibold text-slate-600 mb-1">設定密碼 <span class="text-rose-500">*</span></label>
-          <input type="password" id="reg-password" required placeholder="請設定登入密碼（至少 4 碼）"
-            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none text-sm" />
+          <label for="reg-area" class="block text-xs font-semibold text-slate-600 mb-1">區域（單選）</label>
+          <select id="reg-area"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+            <option value="">請選擇區域（選填）</option>
+            <option value="北區">北區</option>
+            <option value="中區">中區</option>
+            <option value="南區">南區</option>
+            <option value="東區">東區</option>
+            <option value="海外區">海外區</option>
+          </select>
         </div>
         <div>
-          <label for="reg-password-confirm" class="block text-xs font-semibold text-slate-600 mb-1">確認密碼 <span class="text-rose-500">*</span></label>
-          <input type="password" id="reg-password-confirm" required placeholder="請再次輸入相同密碼"
+          <label for="reg-name" class="block text-xs font-semibold text-slate-600 mb-1">姓名 <span class="text-rose-500">*</span></label>
+          <input type="text" id="reg-name" required placeholder="請輸入您的姓名（例如：王大明）"
             class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none text-sm" />
         </div>
         <div id="register-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-2.5"></div>
         <button type="submit" id="register-submit-btn"
           class="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold py-3 rounded-xl shadow-md transition">
-          完成註冊並自動登入
+          完成註冊並進入考核表
         </button>
       </form>
     </div>
@@ -172,7 +171,7 @@
     <header class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 mb-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex-1 min-w-[200px]">
-          <input type="text" id="sheet-title" value="辦道執禮與勤務簽到表" aria-label="活動標題"
+          <input type="text" id="sheet-title" value="辦道考核表" aria-label="考核表標題"
             class="text-lg sm:text-xl font-bold text-slate-800 bg-transparent border-b border-dashed border-slate-300 focus:border-indigo-500 outline-none w-full pb-0.5 transition" />
           <div class="flex flex-wrap items-center gap-2 mt-1">
             <p class="text-xs text-slate-500" id="sheet-date"></p>
@@ -300,14 +299,14 @@
 
     // 四大類別設定（每類固定 9 格 = 3x3）
     const CATEGORIES = [
-      { id: "cat_1", name: "辦道上值禮", badgeBg: "bg-indigo-600" },
-      { id: "cat_2", name: "辦道下值禮", badgeBg: "bg-sky-600" },
-      { id: "cat_3", name: "文書", badgeBg: "bg-amber-500" },
-      { id: "cat_4", name: "講三寶", badgeBg: "bg-emerald-600" }
+      { id: "cat_1", name: "1.三寶講述考核通過", badgeBg: "bg-indigo-600" },
+      { id: "cat_2", name: "2.請壇辦道上執禮考核通過", badgeBg: "bg-sky-600" },
+      { id: "cat_3", name: "3.請壇辦道下執禮考核通過", badgeBg: "bg-amber-500" },
+      { id: "cat_4", name: "4.陽表填寫考核通過", badgeBg: "bg-emerald-600" }
     ];
 
-    const USER_KEY = "duty_grid_user_v5";
-    const LOCAL_USERS_KEY = "duty_grid_local_users_v5";
+    const USER_KEY = "duty_grid_user_v6";
+    const LOCAL_USERS_KEY = "duty_grid_local_users_v6";
 
     function safeJsonParse(key, fallback) {
       try {
@@ -332,77 +331,135 @@
     let currentUser = safeJsonParse(USER_KEY, null);
     let gridData = {};
     let auditLogs = [];
+    let sheetUsersList = [];
     let localUsers = safeJsonParse(LOCAL_USERS_KEY, [
-      { account: "admin", password: "1234", name: "總務管理員", unit: "總務組", role: "admin" }
+      { account: "admin", password: "0000", name: "admin", unit: "總務組 / 北區", role: "admin" }
     ]);
 
     let activeMeta = null;
-    let confirmActionType = null;
+// ... existing code ... -->
+    // --- 從 Google 試算表讀取已註冊人員名單（供登入連動選單使用） ---
+    function parseUnitAndArea(rawUnitStr) {
+      const str = String(rawUnitStr || "").trim();
+      if (!str) return { unit: "未填單位", area: "未填區域" };
+      const parts = str.split("/").map(s => s.trim());
+      return {
+        unit: parts[0] || "未填單位",
+        area: parts[1] || "未填區域"
+      };
+    }
 
-    // 載入目前登入者的專屬本機快取與標題
-    function loadUserLocalState(user) {
-      if (!user) {
-        gridData = {};
-        auditLogs = [];
+    async function fetchSheetUsers() {
+      const statusEl = document.getElementById("sheet-users-status");
+      if (statusEl) statusEl.textContent = "正在從試算表讀取名單...";
+
+      try {
+        const res = await fetch(`${GAS_URL}?action=getUsers`);
+        const json = await res.json();
+        if (json.status === "success" && Array.isArray(json.users)) {
+          sheetUsersList = json.users.map(u => {
+            const parsed = parseUnitAndArea(u.unit);
+            return {
+              account: String(u.account || u.name || "").trim(),
+              name: String(u.name || u.account || "").trim(),
+              unitRaw: String(u.unit || "").trim(),
+              unit: parsed.unit,
+              area: parsed.area,
+              role: String(u.role || "staff").trim()
+            };
+          });
+          localUsers = sheetUsersList.map(u => ({
+            account: u.account,
+            password: "0000",
+            name: u.name,
+            unit: u.unitRaw,
+            role: u.role
+          }));
+          localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(localUsers));
+          if (statusEl) statusEl.textContent = `已從試算表載入 ${sheetUsersList.length} 筆名單`;
+          populateLoginUnitDropdown();
+          return;
+        }
+      } catch (e) {
+        console.warn("讀取試算表名單失敗，改用本機快取名單：", e);
+      }
+
+      // 若離線或 GAS 尚未更新 getUsers，退回使用本機快取名單
+      sheetUsersList = localUsers.map(u => {
+        const parsed = parseUnitAndArea(u.unit);
+        return {
+          account: u.account,
+          name: u.name,
+          unitRaw: u.unit || "",
+          unit: parsed.unit,
+          area: parsed.area,
+          role: u.role || "staff"
+        };
+      });
+      if (statusEl) statusEl.textContent = `已載入快取名單 (${sheetUsersList.length} 筆)`;
+      populateLoginUnitDropdown();
+    }
+
+    function populateLoginUnitDropdown() {
+      const unitSelect = document.getElementById("login-unit");
+      if (!unitSelect) return;
+
+      if (sheetUsersList.length === 0) {
+        unitSelect.innerHTML = `<option value="">試算表尚無人員，請先點上方「首次註冊」</option>`;
+        document.getElementById("login-area").innerHTML = `<option value="">無可選區域</option>`;
+        document.getElementById("login-account").innerHTML = `<option value="">無可選姓名</option>`;
         return;
       }
-      gridData = safeJsonParse(getUserStorageKey(user.account), {});
-      auditLogs = safeJsonParse(getUserLogsKey(user.account), []);
 
-      const titleInput = document.getElementById("sheet-title");
-      const savedTitle = localStorage.getItem(getUserTitleKey(user.account));
-      titleInput.value = savedTitle || `【${user.name}】執禮與勤務簽到表`;
+      const units = [...new Set(sheetUsersList.map(u => u.unit))];
+      unitSelect.innerHTML = `<option value="__ALL__">全部單位 (${sheetUsersList.length}人)</option>` +
+        units.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join("");
+
+      onLoginUnitChange();
     }
 
-    // 顯示 Toast 提示
-    function showToast(msg) {
-      const toast = document.getElementById("toast-box");
-      toast.textContent = msg;
-      toast.classList.remove("hidden");
-      clearTimeout(toast._timer);
-      toast._timer = setTimeout(() => {
-        toast.classList.add("hidden");
-      }, 2500);
-    }
-
-    function escapeHtml(str) {
-      return String(str || "").replace(/[&<>"']/g, m => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[m]));
-    }
-
-    // 將試算表自動轉換的 "Sat Dec 30 1899 20:18:00..." 還原為乾淨的 HH:mm
-    function formatDisplayTime(rawTime) {
-      const str = String(rawTime || "").trim();
-      if (!str) return "";
-      const match = str.match(/(\d{1,2}:\d{2})(?::\d{2})?/);
-      if (str.includes("1899") || str.includes("GMT")) {
-        return match ? match[1] : str;
+    window.onLoginUnitChange = function() {
+      const selectedUnit = document.getElementById("login-unit").value;
+      const areaSelect = document.getElementById("login-area");
+      if (!selectedUnit) {
+        areaSelect.innerHTML = `<option value="">請先選擇單位</option>`;
+        return;
       }
-      return str;
-    }
 
-    // --- 登入與註冊分頁切換 ---
-    window.switchAuthTab = function(tab) {
-      const loginTabBtn = document.getElementById("tab-login-btn");
-      const regTabBtn = document.getElementById("tab-register-btn");
-      const loginForm = document.getElementById("login-form");
-      const regForm = document.getElementById("register-form");
+      const filteredByUnit = selectedUnit === "__ALL__"
+        ? sheetUsersList
+        : sheetUsersList.filter(u => u.unit === selectedUnit);
 
-      document.getElementById("login-error").classList.add("hidden");
-      document.getElementById("register-error").classList.add("hidden");
+      const areas = [...new Set(filteredByUnit.map(u => u.area))];
+      areaSelect.innerHTML = `<option value="__ALL__">全部區域 (${filteredByUnit.length}人)</option>` +
+        areas.map(a => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join("");
 
-      if (tab === "login") {
-        loginTabBtn.className = "py-2 text-sm font-bold rounded-xl bg-white text-indigo-600 shadow-xs transition";
-        regTabBtn.className = "py-2 text-sm font-bold rounded-xl text-slate-500 hover:text-slate-700 transition";
-        loginForm.classList.remove("hidden");
-        regForm.classList.add("hidden");
-      } else {
-        regTabBtn.className = "py-2 text-sm font-bold rounded-xl bg-white text-emerald-600 shadow-xs transition";
-        loginTabBtn.className = "py-2 text-sm font-bold rounded-xl text-slate-500 hover:text-slate-700 transition";
-        regForm.classList.remove("hidden");
-        loginForm.classList.add("hidden");
+      onLoginAreaChange();
+    };
+
+    window.onLoginAreaChange = function() {
+      const selectedUnit = document.getElementById("login-unit").value;
+      const selectedArea = document.getElementById("login-area").value;
+      const nameSelect = document.getElementById("login-account");
+
+      let filtered = sheetUsersList;
+      if (selectedUnit && selectedUnit !== "__ALL__") {
+        filtered = filtered.filter(u => u.unit === selectedUnit);
       }
+      if (selectedArea && selectedArea !== "__ALL__") {
+        filtered = filtered.filter(u => u.area === selectedArea);
+      }
+
+      if (filtered.length === 0) {
+        nameSelect.innerHTML = `<option value="">此條件下無人員資料</option>`;
+        return;
+      }
+
+      nameSelect.innerHTML = `<option value="">請選擇姓名（共 ${filtered.length} 位）</option>` +
+        filtered.map(u => {
+          const tag = u.unitRaw ? ` (${u.unitRaw})` : "";
+          return `<option value="${escapeHtml(u.account)}">${escapeHtml(u.name)}${escapeHtml(tag)}</option>`;
+        }).join("");
     };
 
     // --- 驗證狀態與進入主畫面 ---
@@ -422,120 +479,120 @@
         auditLogs = [];
         document.getElementById("auth-screen").classList.remove("hidden");
         document.getElementById("main-app").classList.add("hidden");
+        fetchSheetUsers();
       }
     }
 
-    // --- 處理表單 A：帳號登入 ---
+    // --- 處理表單 A：試算表連動下拉登入 ---
     document.getElementById("login-form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const account = document.getElementById("login-account").value.trim();
-      const password = document.getElementById("login-password").value.trim();
+      const selectedAccount = document.getElementById("login-account").value.trim();
       const errEl = document.getElementById("login-error");
       const btn = document.getElementById("login-submit-btn");
 
+      if (!selectedAccount) {
+        errEl.textContent = "請先從下拉選單選擇您的姓名";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
       errEl.classList.add("hidden");
       btn.disabled = true;
-      btn.textContent = "雲端驗證中...";
+      btn.textContent = "正在進入系統...";
+
+      const matchedUser = sheetUsersList.find(u => u.account === selectedAccount);
 
       try {
-        // 不加自訂 headers 避免觸發 GAS CORS 預檢限制
         const res = await fetch(GAS_URL, {
           method: "POST",
-          body: JSON.stringify({ action: "login", account, password })
+          body: JSON.stringify({ action: "login", account: selectedAccount, password: "0000" })
         });
         const json = await res.json();
 
         if (json.status === "success" && json.user) {
           currentUser = json.user;
           localStorage.setItem(USER_KEY, JSON.stringify(currentUser));
-          // 同步更新本機測試帳號快取以便離線備援
-          localUsers = localUsers.filter(u => u.account !== account);
-          localUsers.push({
-            account: currentUser.account,
-            password,
-            name: currentUser.name,
-            unit: currentUser.unit || "",
-            role: currentUser.role || "staff"
-          });
-          localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(localUsers));
+          showToast(`歡迎回來，${currentUser.name}`);
+          checkAuth();
+        } else if (matchedUser) {
+          currentUser = {
+            account: matchedUser.account,
+            name: matchedUser.name,
+            unit: matchedUser.unitRaw,
+            role: matchedUser.role
+          };
+          localStorage.setItem(USER_KEY, JSON.stringify(currentUser));
           showToast(`歡迎回來，${currentUser.name}`);
           checkAuth();
         } else {
-          errEl.textContent = json.message || "帳號或密碼錯誤，請重新確認";
+          errEl.textContent = json.message || "登入失敗，請重新整理名單再試";
           errEl.classList.remove("hidden");
         }
       } catch (err) {
-        // 離線或網路異常時檢查本機快取帳號
-        const localMatch = localUsers.find(u => u.account === account && u.password === password);
-        if (localMatch) {
-          currentUser = { account: localMatch.account, name: localMatch.name, unit: localMatch.unit || "", role: localMatch.role || "staff" };
+        if (matchedUser) {
+          currentUser = {
+            account: matchedUser.account,
+            name: matchedUser.name,
+            unit: matchedUser.unitRaw,
+            role: matchedUser.role
+          };
           localStorage.setItem(USER_KEY, JSON.stringify(currentUser));
           loadUserLocalState(currentUser);
-          addLocalLog("系統登入", "個人本機模式", "離線驗證登入");
-          showToast(`已透過本機快取登入：${currentUser.name}`);
+          addLocalLog("人員登入", "個人本機模式", "離線選擇名單登入");
+          showToast(`已登入：${currentUser.name}`);
           checkAuth();
         } else {
-          errEl.textContent = "無法連線至雲端伺服器，請確認網路狀態或稍後再試";
+          errEl.textContent = "無法連線至雲端伺服器，請確認網路狀態";
           errEl.classList.remove("hidden");
         }
       } finally {
         btn.disabled = false;
-        btn.textContent = "登入系統";
+        btn.textContent = "進入考核表";
       }
     });
 
-    // --- 處理表單 B：註冊新帳號 ---
+    // --- 處理表單 B：註冊新帳號（單位單選、區域單選、姓名） ---
     document.getElementById("register-form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const account = document.getElementById("reg-account").value.trim();
+      const unitVal = document.getElementById("reg-unit").value.trim();
+      const areaVal = document.getElementById("reg-area").value.trim();
       const name = document.getElementById("reg-name").value.trim();
-      const unit = document.getElementById("reg-unit").value.trim();
-      const password = document.getElementById("reg-password").value.trim();
-      const passwordConfirm = document.getElementById("reg-password-confirm").value.trim();
       const errEl = document.getElementById("register-error");
       const btn = document.getElementById("register-submit-btn");
 
       errEl.classList.add("hidden");
 
-      if (account.length < 3) {
-        errEl.textContent = "登入帳號請至少設定 3 個字元";
+      if (!name) {
+        errEl.textContent = "請填寫姓名";
         errEl.classList.remove("hidden");
         return;
       }
-      if (password.length < 4) {
-        errEl.textContent = "登入密碼請至少設定 4 個字元";
-        errEl.classList.remove("hidden");
-        return;
-      }
-      if (password !== passwordConfirm) {
-        errEl.textContent = "兩次輸入的密碼不一致，請重新確認";
-        errEl.classList.remove("hidden");
-        return;
-      }
+
+      const combinedUnit = [unitVal, areaVal].filter(Boolean).join(" / ");
+      // 組合單位區域與姓名作為唯一帳號識別，避免不同單位有同名同姓時資料互相覆蓋
+      const account = combinedUnit ? `${combinedUnit}_${name}` : name;
 
       btn.disabled = true;
-      btn.textContent = "正在建立帳號...";
+      btn.textContent = "正在建立資料...";
 
       try {
-        // 發送 action: "register" 至 GAS_URL（不加自訂 headers 避免 CORS 預檢）
         const res = await fetch(GAS_URL, {
           method: "POST",
           body: JSON.stringify({
             action: "register",
             account,
             name,
-            unit,
-            password
+            unit: combinedUnit,
+            password: "0000"
           })
         });
         const json = await res.json();
 
         if (json.status === "success") {
-          currentUser = json.user || { account, name, unit, role: "staff" };
+          currentUser = json.user || { account, name, unit: combinedUnit, role: "staff" };
           localStorage.setItem(USER_KEY, JSON.stringify(currentUser));
-          // 同步更新本機帳號快取
           localUsers = localUsers.filter(u => u.account !== account);
-          localUsers.push({ account, password, name, unit, role: currentUser.role || "staff" });
+          localUsers.push({ account, password: "0000", name, unit: combinedUnit, role: currentUser.role || "staff" });
           localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(localUsers));
 
           document.getElementById("register-form").reset();
@@ -543,32 +600,31 @@
           checkAuth();
         } else {
           const msg = json.message || "註冊失敗";
-          if (msg.includes("未知") || msg.includes("action")) {
-            errEl.textContent = "雲端後端尚未更新註冊功能，請先更新 Google Apps Script 程式碼並部署新版本";
+          if (msg.includes("已被註冊")) {
+            errEl.textContent = "此姓名已註冊過，請直接切換至「人員登入」輸入姓名即可";
           } else {
             errEl.textContent = msg;
           }
           errEl.classList.remove("hidden");
         }
       } catch (err) {
-        // 離線模式下仍支援本機註冊測試帳號
-        if (localUsers.some(u => u.account.toLowerCase() === account.toLowerCase())) {
-          errEl.textContent = "此登入帳號在本機已存在，請改用其他帳號";
+        if (localUsers.some(u => u.account === account)) {
+          errEl.textContent = "此姓名在本機已存在，請直接切換至「人員登入」";
           errEl.classList.remove("hidden");
         } else {
-          currentUser = { account, name, unit, role: "staff" };
-          localUsers.push({ account, password, name, unit, role: "staff" });
+          currentUser = { account, name, unit: combinedUnit, role: "staff" };
+          localUsers.push({ account, password: "0000", name, unit: combinedUnit, role: "staff" });
           localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(localUsers));
           localStorage.setItem(USER_KEY, JSON.stringify(currentUser));
           loadUserLocalState(currentUser);
-          addLocalLog("帳號註冊", "個人本機模式", `單位：${unit || "未填"}`);
+          addLocalLog("人員註冊", "個人本機模式", `單位區域：${combinedUnit || "未填"}`);
           document.getElementById("register-form").reset();
-          showToast(`本機測試註冊成功！歡迎 ${currentUser.name}`);
+          showToast(`本機註冊成功！歡迎 ${currentUser.name}`);
           checkAuth();
         }
       } finally {
         btn.disabled = false;
-        btn.textContent = "完成註冊並自動登入";
+        btn.textContent = "完成註冊並進入考核表";
       }
     });
 
@@ -577,7 +633,6 @@
       gridData = {};
       auditLogs = [];
       localStorage.removeItem(USER_KEY);
-      document.getElementById("login-password").value = "";
       closeConfirmModal();
       showToast("已安全登出系統");
       checkAuth();
@@ -700,7 +755,7 @@
       const containerEl = document.getElementById("categories-container");
 
       navEl.innerHTML = CATEGORIES.map(cat => `
-        <a href="#section-${cat.id}" class="text-center text-xs font-bold py-2 px-1 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 truncate transition">
+        <a href="#section-${cat.id}" class="text-center text-[11px] sm:text-xs font-bold py-2 px-1 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 truncate transition" title="${cat.name}">
           ${cat.name}
         </a>
       `).join("");
@@ -740,7 +795,7 @@
                 <span class="w-2 h-5 rounded-full ${cat.badgeBg} inline-block"></span>
                 ${cat.name}
               </h2>
-              <span class="text-xs font-medium text-slate-400 no-print">3 × 3 簽到區</span>
+              <span class="text-xs font-medium text-slate-400 no-print">點擊簽名</span>
             </div>
             <div class="grid grid-cols-3 gap-2 sm:gap-3">
               ${cellsHtml}
