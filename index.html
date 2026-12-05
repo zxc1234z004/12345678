@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>行動簽到系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* 防止手機簽名時觸發頁面捲動或下拉重整 */
+    body {
+      overscroll-behavior-y: contain;
+    }
+    #signature-pad {
+      touch-action: none;
+      cursor: crosshair;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-12">
+
+  <div class="max-w-lg mx-auto p-4">
+    <!-- 標題區 -->
+    <header class="bg-indigo-600 text-white rounded-2xl p-5 shadow-md mb-5">
+      <h1 class="text-xl font-bold tracking-wide">活動報到與手寫簽名</h1>
+      <p class="text-indigo-100 text-sm mt-1" id="current-date"></p>
+    </header>
+
+    <!-- 簽到表單卡片 -->
+    <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 mb-6">
+      <form id="checkin-form" class="space-y-4">
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-1">姓名 <span class="text-red-500">*</span></label>
+          <input type="text" id="user-name" required placeholder="請輸入您的姓名"
+            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-base" />
+        </div>
+
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-1">單位 / 組別</label>
+          <input type="text" id="user-unit" placeholder="選填（例如：第一組、來賓）"
+            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-base" />
+        </div>
+
+        <!-- 手寫簽名板 -->
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label class="block text-sm font-semibold text-slate-700">手寫簽名區 <span class="text-red-500">*</span></label>
+            <button type="button" id="clear-btn"
+              class="text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 px-3 py-1 rounded-lg transition">
+              清除重簽
+            </button>
+          </div>
+          <div class="relative border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 overflow-hidden">
+            <canvas id="signature-pad" class="w-full h-44 block"></canvas>
+            <span id="pad-placeholder" class="pointer-events-none absolute inset-0 flex items-center justify-center text-slate-400 text-sm">
+              請在此區域內用手指或觸控筆簽名
+            </span>
+          </div>
+        </div>
+
+        <button type="submit" id="submit-btn"
+          class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold py-3.5 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-base">
+          <span>確認送出簽到</span>
+        </button>
+      </form>
+    </section>
+
+    <!-- 已簽到紀錄列表 -->
+    <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+      <div class="flex justify-between items-center mb-4">
+        <h2 class="font-bold text-slate-800">本機簽到紀錄 (<span id="record-count">0</span>)</h2>
+        <button type="button" id="export-csv-btn"
+          class="text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg shadow-sm transition">
+          匯出 CSV
+        </button>
+      </div>
+      <div id="records-list" class="space-y-3 max-h-96 overflow-y-auto">
+        <p class="text-sm text-slate-400 text-center py-6">目前尚無簽到紀錄</p>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // 若要同步至 Google Sheets，請填入部署後的 GAS Web App URL；留空則僅存於手機本機 LocalStorage
+    const GAS_WEB_APP_URL = "";
+
+    const canvas = document.getElementById("signature-pad");
+    const ctx = canvas.getContext("2d");
+    const placeholder = document.getElementById("pad-placeholder");
+    let isDrawing = false;
+    let hasSigned = false;
+    let records = JSON.parse(localStorage.getItem("mobile_checkin_records") || "[]");
+
+    // 顯示今日日期
+    document.getElementById("current-date").textContent = new Date().toLocaleDateString("zh-TW", {
+      year: "numeric", month: "long", day: "numeric", weekday: "long"
+    });
+
+    // 初始化高解析度 Canvas
+    function resizeCanvas() {
+      const ratio = Math.max(window.devicePixelRatio || 1, 1);
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width * ratio;
+      canvas.height = rect.height * ratio;
+      ctx.scale(ratio, ratio);
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#0f172a";
+    }
+    window.addEventListener("resize", () => {
+      if (!hasSigned) resizeCanvas();
+    });
+    resizeCanvas();
+
+    // 取得觸控或滑鼠座標
+    function getPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return { x: clientX - rect.left, y: clientY - rect.top };
+    }
+
+    function startDraw(e) {
+      e.preventDefault();
+      isDrawing = true;
+      hasSigned = true;
+      placeholder.style.display = "none";
+      const pos = getPos(e);
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y);
+    }
+
+    function draw(e) {
+      if (!isDrawing) return;
+      e.preventDefault();
+      const pos = getPos(e);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.stroke();
+    }
+
+    function endDraw(e) {
+      if (!isDrawing) return;
+      e.preventDefault();
+      isDrawing = false;
+    }
+
+    // 綁定 Pointer / Touch 事件
+    canvas.addEventListener("pointerdown", startDraw);
+    canvas.addEventListener("pointermove", draw);
+    canvas.addEventListener("pointerup", endDraw);
+    canvas.addEventListener("pointercancel", endDraw);
+
+    // 清除簽名板
+    function clearSignature() {
+      const rect = canvas.getBoundingClientRect();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      hasSigned = false;
+      placeholder.style.display = "flex";
+    }
+    document.getElementById("clear-btn").addEventListener("click", clearSignature);
+
+    // 渲染列表
+    function renderRecords() {
+      const listEl = document.getElementById("records-list");
+      document.getElementById("record-count").textContent = records.length;
+
+      if (records.length === 0) {
+        listEl.innerHTML = `<p class="text-sm text-slate-400 text-center py-6">目前尚無簽到紀錄</p>`;
+        return;
+      }
+
+      listEl.innerHTML = records.map((item, idx) => `
+        <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div>
+            <div class="font-bold text-slate-800">${item.name} <span class="text-xs font-normal text-slate-500">${item.unit ? `(${item.unit})` : ""}</span></div>
+            <div class="text-xs text-slate-400 mt-0.5">${item.time}</div>
+          </div>
+          <div class="flex items-center gap-3">
+            <img src="${item.signature}" alt="簽名" class="h-10 w-24 object-contain bg-white border border-slate-200 rounded-md" />
+            <button onclick="deleteRecord(${idx})" class="text-slate-400 hover:text-rose-500 text-xs px-1">刪除</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    window.deleteRecord = function(idx) {
+      if (!confirm("確定要刪除此筆簽到紀錄嗎？")) return;
+      records.splice(idx, 1);
+      localStorage.setItem("mobile_checkin_records", JSON.stringify(records));
+      renderRecords();
+    };
+
+    // 表單送出
+    document.getElementById("checkin-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("user-name").value.trim();
+      const unit = document.getElementById("user-unit").value.trim();
+
+      if (!name) return alert("請輸入姓名！");
+      if (!hasSigned) return alert("請先在簽名區完成手寫簽名！");
+
+      const submitBtn = document.getElementById("submit-btn");
+      submitBtn.disabled = true;
+      submitBtn.textContent = "處理中...";
+
+      const signatureDataUrl = canvas.toDataURL("image/png");
+      const timestamp = new Date().toLocaleString("zh-TW", { hour12: false });
+      const newRecord = { name, unit, time: timestamp, signature: signatureDataUrl };
+
+      // 1. 存入本機 LocalStorage
+      records.unshift(newRecord);
+      localStorage.setItem("mobile_checkin_records", JSON.stringify(records));
+      renderRecords();
+
+      // 2. 若有設定 GAS URL，同步傳送至雲端
+      if (GAS_WEB_APP_URL) {
+        try {
+          await fetch(GAS_WEB_APP_URL, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(newRecord)
+          });
+        } catch (err) {
+          console.error("雲端同步失敗，已保留本機紀錄：", err);
+        }
+      }
+
+      // 重置表單
+      document.getElementById("user-name").value = "";
+      document.getElementById("user-unit").value = "";
+      clearSignature();
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = `<span>確認送出簽到</span>`;
+    });
+
+    // 匯出 CSV
+    document.getElementById("export-csv-btn").addEventListener("click", () => {
+      if (records.length === 0) return alert("目前沒有資料可匯出");
+      const bom = "\uFEFF";
+      const header = "姓名,單位/組別,簽到時間\n";
+      const rows = records.map(r => `"${r.name}","${r.unit}","${r.time}"`).join("\n");
+      const blob = new Blob([bom + header + rows], { type: "text/csv;charset=utf-8;" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `簽到紀錄_${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+    });
+
+    renderRecords();
+  </script>
+</body>
+</html>
