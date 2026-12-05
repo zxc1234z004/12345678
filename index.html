@@ -241,11 +241,11 @@
         <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-2 rounded-xl hover:bg-slate-100 text-xl leading-none transition">&times;</button>
       </div>
 
-      <!-- 選填姓名或職務名稱 -->
+      <!-- 辦道日期（選填，預設帶入今日日期並可直接點選日曆） -->
       <div class="mb-3">
-        <label for="signer-note" class="block text-xs font-medium text-slate-500 mb-1">簽到人員姓名或職務（選填）</label>
-        <input type="text" id="signer-note" placeholder="留空則僅顯示手寫簽名"
-          class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+        <label for="signer-note" class="block text-xs font-medium text-slate-500 mb-1">辦道日期（選填）</label>
+        <input type="date" id="signer-note"
+          class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none bg-white" />
       </div>
 
       <!-- 畫布區 -->
@@ -907,8 +907,8 @@
           <button type="button" onclick="openModal('${cat.id}', '${cat.name}', 'header')"
             class="sig-cell relative w-32 sm:w-40 h-16 sm:h-20 shrink-0 rounded-xl border ${headerRecord ? "border-indigo-300 bg-white shadow-2xs" : "border-dashed border-slate-300 bg-slate-50 hover:bg-indigo-50/50"} p-1.5 flex flex-col justify-between items-center transition overflow-hidden group">
             <div class="w-full flex justify-between items-center text-[10px] text-slate-400 px-0.5">
-              <span class="font-bold text-slate-500">總簽</span>
-              <span class="truncate max-w-[70%] text-slate-700 font-semibold">${headerRecord?.note ? escapeHtml(headerRecord.note) : ""}</span>
+              <span class="font-bold text-slate-500">考核人簽名</span>
+              <span class="truncate max-w-[62%] text-slate-700 font-semibold">${headerRecord?.note ? escapeHtml(headerRecord.note) : ""}</span>
             </div>
             ${headerRecord
               ? `<img src="${headerRecord.signature}" alt="簽名" class="max-h-9 sm:max-h-11 w-full object-contain bg-white rounded my-auto" />
@@ -1009,19 +1009,20 @@
     window.openModal = function(catId, catName, index) {
       const isHeaderSlot = index === "header";
       const cellKey = `${catId}_${index}`;
-      const slotLabel = isHeaderSlot ? "總簽名欄" : `第 ${index + 1} 格`;
+      const slotLabel = isHeaderSlot ? "考核人簽名" : `第 ${index + 1} 格`;
       activeMeta = {
         cellKey,
         catId,
         catName,
-        slotNum: isHeaderSlot ? "總簽名欄" : index + 1,
+        slotNum: isHeaderSlot ? "考核人簽名" : index + 1,
         slotLabel
       };
       const existing = gridData[cellKey];
 
       document.getElementById("modal-category-badge").textContent = catName;
       document.getElementById("modal-slot-title").textContent = `${slotLabel} 簽到`;
-      noteInput.value = existing?.note || "";
+      const todayIso = new Date().toLocaleDateString("en-CA");
+      noteInput.value = existing?.note ? existing.note.replace(/\//g, "-") : todayIso;
 
       if (existing) {
         deleteBtn.classList.remove("hidden");
@@ -1096,7 +1097,7 @@
 
       const dataUrl = canvas.toDataURL("image/png");
       const nowDate = new Date().toLocaleDateString("zh-TW", { year: "numeric", month: "2-digit", day: "2-digit" });
-      const note = noteInput.value.trim();
+      const note = noteInput.value.trim().replace(/-/g, "/");
       const { cellKey, catName, slotNum, slotLabel } = activeMeta;
       const isUpdate = Boolean(gridData[cellKey]);
 
@@ -1107,7 +1108,7 @@
         operator: currentUser.name
       };
       localStorage.setItem(getUserStorageKey(currentUser.account), JSON.stringify(gridData));
-      addLocalLog(isUpdate ? "修改重簽" : "新增簽名", `${catName} (${slotLabel})`, note || "無填寫姓名");
+      addLocalLog(isUpdate ? "修改重簽" : "新增簽名", `${catName} (${slotLabel})`, note ? `辦道日期：${note}` : "無填寫辦道日期");
       renderAll();
       closeModal();
       showToast("個人簽名已儲存並同步中");
