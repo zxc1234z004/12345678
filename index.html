@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>執禮與勤務簽到系統 (雲端同步與登入註冊版)</title>
+  <title>執禮與勤務簽到系統 (個人專屬紀錄版)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
   <style>
@@ -152,19 +152,18 @@
       <div class="flex items-center gap-2">
         <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
         <span>
-          登入者：<strong id="current-user-name" class="text-amber-300"></strong>
-          <span id="current-user-unit" class="text-slate-300"></span>
-          (<span id="current-user-acc"></span>)
+          目前登入者：<strong id="current-user-name" class="text-amber-300"></strong>
+          (<span id="current-user-acc"></span>)<span id="current-user-unit" class="text-slate-300"></span>
         </span>
       </div>
       <div class="flex items-center gap-2">
         <button type="button" onclick="openLogsModal()"
           class="bg-slate-700 hover:bg-slate-600 text-amber-200 font-semibold px-2.5 py-1.5 rounded-lg transition">
-          操作紀錄 (<span id="log-count">0</span>)
+          個人紀錄 (<span id="log-count">0</span>)
         </button>
         <button type="button" onclick="openConfirmModal('logout')"
           class="bg-rose-600/80 hover:bg-rose-600 text-white font-semibold px-2.5 py-1.5 rounded-lg transition">
-          登出
+          登出 / 切換帳號
         </button>
       </div>
     </div>
@@ -259,8 +258,8 @@
     <div class="bg-white w-full max-w-lg rounded-2xl p-5 shadow-2xl max-h-[82vh] flex flex-col border border-slate-100">
       <div class="flex justify-between items-center pb-3 border-b border-slate-100">
         <div>
-          <h3 class="text-base font-bold text-slate-800">簽到與系統操作紀錄</h3>
-          <p class="text-[11px] text-slate-400">顯示最新 50 筆登入、註冊、簽名與異動軌跡</p>
+          <h3 class="text-base font-bold text-slate-800">個人簽到與系統操作紀錄</h3>
+          <p class="text-[11px] text-slate-400">僅顯示目前登入帳號最新 50 筆登入、註冊與簽名異動軌跡</p>
         </div>
         <button type="button" onclick="closeLogsModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 text-xl leading-none">&times;</button>
       </div>
@@ -285,34 +284,8 @@
           取消
         </button>
         <button type="button" id="confirm-exec-btn"
-          class="py-2.5 rounded-xl font-bold text-sm bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">
-          確定執行
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 提示訊息框 (Toast 取代 alert) -->
-  <div id="toast-box" class="fixed top-5 left-1/2 -translate-x-1/2 z-[70] hidden bg-slate-800 text-white text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg no-print">
-  </div>
-
-  <script>
-    // 綁定您的 Google Apps Script 網頁應用程式網址
-    const GAS_URL = "https://script.google.com/macros/s/AKfycbxnB3DmoTqSYlEcHjD29vGAhSBTV2BG-e7XOdwnhh8dv84RlH3R_qD0HUI26xEuummI/exec";
-
-    // 四大類別設定（每類固定 9 格 = 3x3）
-    const CATEGORIES = [
-      { id: "cat_1", name: "辦道上值禮", badgeBg: "bg-indigo-600" },
-      { id: "cat_2", name: "辦道下值禮", badgeBg: "bg-sky-600" },
-      { id: "cat_3", name: "文書", badgeBg: "bg-amber-600" },
-      { id: "cat_4", name: "講三寶", badgeBg: "bg-emerald-600" }
-    ];
-
-    const STORAGE_KEY = "duty_grid_signatures_v4";
-    const LOGS_KEY = "duty_grid_logs_v4";
-    const USER_KEY = "duty_grid_user_v4";
-    const LOCAL_USERS_KEY = "duty_grid_local_users_v4";
-    const TITLE_KEY = "duty_grid_title_v4";
+    const USER_KEY = "duty_grid_user_v5";
+    const LOCAL_USERS_KEY = "duty_grid_local_users_v5";
 
     function safeJsonParse(key, fallback) {
       try {
@@ -323,15 +296,41 @@
       }
     }
 
+    // 依登入帳號動態產生專屬儲存鍵值，確保不同帳號在本機快取完全隔離
+    function getUserStorageKey(account) {
+      return `duty_grid_sig_${String(account || "guest").trim()}`;
+    }
+    function getUserLogsKey(account) {
+      return `duty_grid_logs_${String(account || "guest").trim()}`;
+    }
+    function getUserTitleKey(account) {
+      return `duty_grid_title_${String(account || "guest").trim()}`;
+    }
+
     let currentUser = safeJsonParse(USER_KEY, null);
-    let gridData = safeJsonParse(STORAGE_KEY, {});
-    let auditLogs = safeJsonParse(LOGS_KEY, []);
+    let gridData = {};
+    let auditLogs = [];
     let localUsers = safeJsonParse(LOCAL_USERS_KEY, [
       { account: "admin", password: "1234", name: "總務管理員", unit: "總務組", role: "admin" }
     ]);
 
     let activeMeta = null;
     let confirmActionType = null;
+
+    // 載入目前登入者的專屬本機快取與標題
+    function loadUserLocalState(user) {
+      if (!user) {
+        gridData = {};
+        auditLogs = [];
+        return;
+      }
+      gridData = safeJsonParse(getUserStorageKey(user.account), {});
+      auditLogs = safeJsonParse(getUserLogsKey(user.account), []);
+
+      const titleInput = document.getElementById("sheet-title");
+      const savedTitle = localStorage.getItem(getUserTitleKey(user.account));
+      titleInput.value = savedTitle || `【${user.name}】執禮與勤務簽到表`;
+    }
 
     // 顯示 Toast 提示
     function showToast(msg) {
@@ -376,15 +375,18 @@
     // --- 驗證狀態與進入主畫面 ---
     function checkAuth() {
       if (currentUser) {
+        loadUserLocalState(currentUser);
         document.getElementById("auth-screen").classList.add("hidden");
         document.getElementById("main-app").classList.remove("hidden");
         document.getElementById("current-user-name").textContent = currentUser.name;
-        document.getElementById("current-user-unit").textContent = currentUser.unit ? ` [${currentUser.unit}]` : "";
         document.getElementById("current-user-acc").textContent = currentUser.account;
+        document.getElementById("current-user-unit").textContent = currentUser.unit ? ` - ${currentUser.unit}` : "";
         renderAll();
         renderLogs();
         syncFromCloud();
       } else {
+        gridData = {};
+        auditLogs = [];
         document.getElementById("auth-screen").classList.remove("hidden");
         document.getElementById("main-app").classList.add("hidden");
       }
@@ -413,6 +415,16 @@
         if (json.status === "success" && json.user) {
           currentUser = json.user;
           localStorage.setItem(USER_KEY, JSON.stringify(currentUser));
+          // 同步更新本機測試帳號快取以便離線備援
+          localUsers = localUsers.filter(u => u.account !== account);
+          localUsers.push({
+            account: currentUser.account,
+            password,
+            name: currentUser.name,
+            unit: currentUser.unit || "",
+            role: currentUser.role || "staff"
+          });
+          localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(localUsers));
           showToast(`歡迎回來，${currentUser.name}`);
           checkAuth();
         } else {
@@ -425,7 +437,8 @@
         if (localMatch) {
           currentUser = { account: localMatch.account, name: localMatch.name, unit: localMatch.unit || "", role: localMatch.role || "staff" };
           localStorage.setItem(USER_KEY, JSON.stringify(currentUser));
-          addLocalLog("系統登入", "本機模式", "離線驗證登入");
+          loadUserLocalState(currentUser);
+          addLocalLog("系統登入", "個人本機模式", "離線驗證登入");
           showToast(`已透過本機快取登入：${currentUser.name}`);
           checkAuth();
         } else {
@@ -496,7 +509,6 @@
           showToast(`註冊成功！歡迎 ${currentUser.name}`);
           checkAuth();
         } else {
-          // 若 GAS 後端尚未更新支援 register，會回傳未知動作或錯誤訊息
           const msg = json.message || "註冊失敗";
           if (msg.includes("未知") || msg.includes("action")) {
             errEl.textContent = "雲端後端尚未更新註冊功能，請先更新 Google Apps Script 程式碼並部署新版本";
@@ -506,8 +518,21 @@
           errEl.classList.remove("hidden");
         }
       } catch (err) {
-        errEl.textContent = "註冊請求連線失敗：請確認網路連線，或確認 GAS 後端已更新支援 register 並重新部署";
-        errEl.classList.remove("hidden");
+        // 離線模式下仍支援本機註冊測試帳號
+        if (localUsers.some(u => u.account.toLowerCase() === account.toLowerCase())) {
+          errEl.textContent = "此登入帳號在本機已存在，請改用其他帳號";
+          errEl.classList.remove("hidden");
+        } else {
+          currentUser = { account, name, unit, role: "staff" };
+          localUsers.push({ account, password, name, unit, role: "staff" });
+          localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(localUsers));
+          localStorage.setItem(USER_KEY, JSON.stringify(currentUser));
+          loadUserLocalState(currentUser);
+          addLocalLog("帳號註冊", "個人本機模式", `單位：${unit || "未填"}`);
+          document.getElementById("register-form").reset();
+          showToast(`本機測試註冊成功！歡迎 ${currentUser.name}`);
+          checkAuth();
+        }
       } finally {
         btn.disabled = false;
         btn.textContent = "完成註冊並自動登入";
@@ -516,6 +541,8 @@
 
     function executeLogout() {
       currentUser = null;
+      gridData = {};
+      auditLogs = [];
       localStorage.removeItem(USER_KEY);
       document.getElementById("login-password").value = "";
       closeConfirmModal();
@@ -535,17 +562,18 @@
     }
 
     function addLocalLog(action, target, note) {
+      if (!currentUser) return;
       const nowStr = new Date().toLocaleString("zh-TW", { hour12: false });
       auditLogs.unshift({
         timestamp: nowStr,
-        account: currentUser?.account || "",
-        operatorName: currentUser?.name || "",
+        account: currentUser.account,
+        operatorName: currentUser.name,
         action,
         target,
         note
       });
       if (auditLogs.length > 50) auditLogs.pop();
-      localStorage.setItem(LOGS_KEY, JSON.stringify(auditLogs));
+      localStorage.setItem(getUserLogsKey(currentUser.account), JSON.stringify(auditLogs));
       renderLogs();
     }
 
@@ -580,36 +608,39 @@
       year: "numeric", month: "long", day: "numeric", weekday: "long"
     });
     const titleInput = document.getElementById("sheet-title");
-    const savedTitle = localStorage.getItem(TITLE_KEY);
-    if (savedTitle) titleInput.value = savedTitle;
-    titleInput.addEventListener("input", (e) => localStorage.setItem(TITLE_KEY, e.target.value));
+    titleInput.addEventListener("input", (e) => {
+      if (currentUser) {
+        localStorage.setItem(getUserTitleKey(currentUser.account), e.target.value);
+      }
+    });
 
-    // --- 雲端同步邏輯 ---
+    // --- 雲端同步邏輯（依登入帳號隔離） ---
     async function syncFromCloud() {
-      if (!GAS_URL) {
+      if (!GAS_URL || !currentUser) {
         setStatus("本機模式", "normal");
         return;
       }
       setStatus("雲端同步中...", "loading");
       try {
-        const res = await fetch(GAS_URL);
+        const queryUrl = `${GAS_URL}?account=${encodeURIComponent(currentUser.account)}`;
+        const res = await fetch(queryUrl);
         const json = await res.json();
         if (json.status === "success") {
           gridData = json.data || {};
           auditLogs = json.logs || [];
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(gridData));
-          localStorage.setItem(LOGS_KEY, JSON.stringify(auditLogs));
+          localStorage.setItem(getUserStorageKey(currentUser.account), JSON.stringify(gridData));
+          localStorage.setItem(getUserLogsKey(currentUser.account), JSON.stringify(auditLogs));
           renderAll();
           renderLogs();
-          setStatus(`已同步 (${new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false })})`, "success");
+          setStatus(`已同步個人紀錄 (${new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false })})`, "success");
         }
       } catch (err) {
-        setStatus("同步失敗，顯示快取資料", "error");
+        setStatus("同步失敗，顯示本機快取", "error");
       }
     }
 
     async function postToCloud(payload) {
-      if (!GAS_URL) return null;
+      if (!GAS_URL || !currentUser) return null;
       setStatus("正在上傳雲端...", "loading");
       try {
         const res = await fetch(GAS_URL, {
@@ -812,11 +843,11 @@
         time: nowTime,
         operator: currentUser.name
       };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(gridData));
+      localStorage.setItem(getUserStorageKey(currentUser.account), JSON.stringify(gridData));
       addLocalLog(isUpdate ? "修改重簽" : "新增簽名", `${catName} (第 ${slotNum} 格)`, note || "無填寫姓名");
       renderAll();
       closeModal();
-      showToast("簽名已儲存並同步中");
+      showToast("個人簽名已儲存並同步中");
 
       saveBtn.disabled = false;
       saveBtn.textContent = "確認送出簽名";
@@ -841,15 +872,16 @@
 
       if (type === "cell") {
         titleEl.textContent = "刪除此格簽名";
-        msgEl.textContent = "確定要清除這一格的簽名紀錄嗎？此動作將寫入操作日誌。";
+        msgEl.textContent = "確定要清除這一格的簽名紀錄嗎？此動作將寫入個人操作日誌。";
         execBtn.textContent = "確定刪除";
       } else if (type === "all") {
-        titleEl.textContent = "清空全部簽名";
-        msgEl.textContent = "確定要清空所有 36 格的簽名紀錄嗎？雲端試算表也會一併清空。";
+        const userName = currentUser ? currentUser.name : "目前帳號";
+        titleEl.textContent = "清空個人全部簽名";
+        msgEl.textContent = `僅清空目前登入帳號（${userName}）的 36 格簽名紀錄，不影響其他人員。確定要執行嗎？`;
         execBtn.textContent = "全部清空";
       } else if (type === "logout") {
-        titleEl.textContent = "登出系統";
-        msgEl.textContent = "確定要登出目前的執勤帳號嗎？";
+        titleEl.textContent = "登出 / 切換帳號";
+        msgEl.textContent = "確定要登出目前的執勤帳號嗎？登出後可切換其他帳號檢視其專屬紀錄。";
         execBtn.textContent = "確定登出";
       }
       document.getElementById("confirm-modal").classList.remove("hidden");
@@ -861,24 +893,24 @@
     };
 
     document.getElementById("confirm-exec-btn").addEventListener("click", async () => {
-      if (confirmActionType === "cell" && activeMeta) {
+      if (confirmActionType === "cell" && activeMeta && currentUser) {
         const { cellKey, catName, slotNum } = activeMeta;
         const oldNote = gridData[cellKey]?.note || "無";
         delete gridData[cellKey];
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(gridData));
+        localStorage.setItem(getUserStorageKey(currentUser.account), JSON.stringify(gridData));
         addLocalLog("刪除簽名", `${catName} (第 ${slotNum} 格)`, `原備註：${oldNote}`);
         closeConfirmModal();
         closeModal();
         renderAll();
         showToast("已清除該格簽名");
         await postToCloud({ action: "delete", cellKey });
-      } else if (confirmActionType === "all") {
+      } else if (confirmActionType === "all" && currentUser) {
         gridData = {};
-        localStorage.removeItem(STORAGE_KEY);
-        addLocalLog("全部清空", "全部 36 格", "清空所有簽到資料");
+        localStorage.removeItem(getUserStorageKey(currentUser.account));
+        addLocalLog("全部清空", "全部 36 格", `僅清空 ${currentUser.name} (${currentUser.account}) 的個人簽到資料`);
         closeConfirmModal();
         renderAll();
-        showToast("已清空全部簽名紀錄");
+        showToast(`已清空 ${currentUser.name} 的全部簽名紀錄`);
         await postToCloud({ action: "reset" });
       } else if (confirmActionType === "logout") {
         executeLogout();
