@@ -3,116 +3,338 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>行動簽到系統</title>
+  <title>辦道執禮與勤務簽到表</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
   <style>
-    /* 防止手機簽名時觸發頁面捲動或下拉重整 */
     body {
+      font-family: 'Noto Sans TC', sans-serif;
       overscroll-behavior-y: contain;
     }
     #signature-pad {
       touch-action: none;
       cursor: crosshair;
     }
+    /* 列印 / 匯出 PDF 專用排版：強制顯示為標準 A4 四大類 2x2 並排總表 */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 10mm;
+      }
+      body {
+        background: white !important;
+        padding: 0 !important;
+        color: #000 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-container {
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      header {
+        box-shadow: none !important;
+        border: none !important;
+        border-bottom: 2px solid #1e293b !important;
+        border-radius: 0 !important;
+        padding: 0 0 8px 0 !important;
+        margin-bottom: 12px !important;
+      }
+      .category-grid-wrapper {
+        display: grid !important;
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 12px !important;
+      }
+      .category-card {
+        break-inside: avoid;
+        box-shadow: none !important;
+        border: 1.5px solid #334155 !important;
+        border-radius: 8px !important;
+        padding: 10px !important;
+      }
+      .sig-cell {
+        border: 1px solid #64748b !important;
+        border-radius: 4px !important;
+        height: 76px !important;
+        background: white !important;
+      }
+    }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen pb-12">
 
-  <div class="max-w-lg mx-auto p-4">
-    <!-- 標題區 -->
-    <header class="bg-indigo-600 text-white rounded-2xl p-5 shadow-md mb-5">
-      <h1 class="text-xl font-bold tracking-wide">活動報到與手寫簽名</h1>
-      <p class="text-indigo-100 text-sm mt-1" id="current-date"></p>
+  <div class="max-w-3xl mx-auto p-3 sm:p-5 print-container">
+    <!-- 頂部標題與操作列 -->
+    <header class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 mb-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex-1 min-w-[200px]">
+          <input type="text" id="sheet-title" value="辦道執禮與勤務簽到表" aria-label="活動標題"
+            class="text-lg sm:text-xl font-bold text-slate-800 bg-transparent border-b border-dashed border-slate-300 focus:border-indigo-500 outline-none w-full pb-0.5 transition" />
+          <p class="text-xs text-slate-500 mt-1" id="sheet-date"></p>
+        </div>
+
+        <div class="flex items-center gap-2 no-print">
+          <span class="text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100 px-2.5 py-1.5 rounded-xl">
+            已簽 <span id="signed-count">0</span> / 36
+          </span>
+          <button type="button" onclick="window.print()"
+            class="text-xs font-bold bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white px-3 py-2 rounded-xl shadow-sm transition">
+            匯出 / 列印總表
+          </button>
+          <button type="button" onclick="openConfirmModal('all')"
+            class="text-xs font-bold bg-slate-100 hover:bg-rose-50 hover:text-rose-600 active:scale-95 text-slate-600 px-3 py-2 rounded-xl border border-slate-200 transition">
+            全部清空
+          </button>
+        </div>
+      </div>
+
+      <!-- 手機快速跳轉分類導覽 -->
+      <nav class="grid grid-cols-4 gap-1.5 mt-3 pt-3 border-t border-slate-100 no-print" id="quick-nav"></nav>
     </header>
 
-    <!-- 簽到表單卡片 -->
-    <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 mb-6">
-      <form id="checkin-form" class="space-y-4">
-        <div>
-          <label class="block text-sm font-semibold text-slate-700 mb-1">姓名 <span class="text-red-500">*</span></label>
-          <input type="text" id="user-name" required placeholder="請輸入您的姓名"
-            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-base" />
-        </div>
+    <!-- 四大類 3x3 簽到區 -->
+    <main id="categories-container" class="space-y-4 category-grid-wrapper"></main>
+  </div>
 
+  <!-- 手寫簽名彈出視窗 (Modal) -->
+  <div id="sig-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 no-print">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl border border-slate-100">
+      <div class="flex justify-between items-start mb-3">
         <div>
-          <label class="block text-sm font-semibold text-slate-700 mb-1">單位 / 組別</label>
-          <input type="text" id="user-unit" placeholder="選填（例如：第一組、來賓）"
-            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-base" />
+          <span id="modal-category-badge" class="text-xs font-bold bg-indigo-100 text-indigo-700 px-2.5 py-0.5 rounded-full"></span>
+          <h3 id="modal-slot-title" class="text-lg font-bold text-slate-800 mt-1"></h3>
         </div>
+        <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-2 rounded-xl hover:bg-slate-100 text-xl leading-none transition">&times;</button>
+      </div>
 
-        <!-- 手寫簽名板 -->
-        <div>
-          <div class="flex justify-between items-center mb-1">
-            <label class="block text-sm font-semibold text-slate-700">手寫簽名區 <span class="text-red-500">*</span></label>
-            <button type="button" id="clear-btn"
-              class="text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 px-3 py-1 rounded-lg transition">
-              清除重簽
-            </button>
-          </div>
-          <div class="relative border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 overflow-hidden">
-            <canvas id="signature-pad" class="w-full h-44 block"></canvas>
-            <span id="pad-placeholder" class="pointer-events-none absolute inset-0 flex items-center justify-center text-slate-400 text-sm">
-              請在此區域內用手指或觸控筆簽名
-            </span>
-          </div>
-        </div>
+      <!-- 選填姓名或職務名稱 -->
+      <div class="mb-3">
+        <label for="signer-note" class="block text-xs font-medium text-slate-500 mb-1">姓名或職務（選填）</label>
+        <input type="text" id="signer-note" placeholder="留空則僅顯示手寫簽名"
+          class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+      </div>
 
-        <button type="submit" id="submit-btn"
-          class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold py-3.5 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-base">
-          <span>確認送出簽到</span>
+      <!-- 畫布區 -->
+      <div class="relative border-2 border-dashed border-slate-300 rounded-2xl bg-slate-50 overflow-hidden mb-4">
+        <canvas id="signature-pad" class="w-full h-52 block"></canvas>
+        <span id="pad-placeholder" class="pointer-events-none absolute inset-0 flex items-center justify-center text-slate-400 text-sm">
+          請用手指或滑鼠在此區域簽名
+        </span>
+      </div>
+
+      <!-- 視窗底部按鈕 -->
+      <div class="grid grid-cols-3 gap-2.5">
+        <button type="button" id="clear-pad-btn"
+          class="py-3 rounded-xl font-bold text-sm bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 transition">
+          清除重寫
         </button>
-      </form>
-    </section>
-
-    <!-- 已簽到紀錄列表 -->
-    <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
-      <div class="flex justify-between items-center mb-4">
-        <h2 class="font-bold text-slate-800">本機簽到紀錄 (<span id="record-count">0</span>)</h2>
-        <button type="button" id="export-csv-btn"
-          class="text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg shadow-sm transition">
-          匯出 CSV
+        <button type="button" id="delete-cell-btn" onclick="openConfirmModal('cell')"
+          class="py-3 rounded-xl font-bold text-sm bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-600 transition hidden">
+          刪除此格
+        </button>
+        <button type="button" id="save-sig-btn"
+          class="col-span-2 py-3 rounded-xl font-bold text-sm bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white shadow-md transition">
+          確認完成簽名
         </button>
       </div>
-      <div id="records-list" class="space-y-3 max-h-96 overflow-y-auto">
-        <p class="text-sm text-slate-400 text-center py-6">目前尚無簽到紀錄</p>
+    </div>
+  </div>
+
+  <!-- 自訂確認對話框 (取代 confirm) -->
+  <div id="confirm-modal" class="fixed inset-0 z-[60] hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl border border-slate-100">
+      <h4 id="confirm-title" class="text-base font-bold text-slate-800 mb-1.5">確認操作</h4>
+      <p id="confirm-message" class="text-sm text-slate-600 mb-5"></p>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" onclick="closeConfirmModal()"
+          class="py-2.5 rounded-xl font-bold text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          取消
+        </button>
+        <button type="button" id="confirm-exec-btn"
+          class="py-2.5 rounded-xl font-bold text-sm bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">
+          確定清除
+        </button>
       </div>
-    </section>
+    </div>
+  </div>
+
+  <!-- 提示訊息框 (Toast 取代 alert) -->
+  <div id="toast-box" class="fixed top-5 left-1/2 -translate-x-1/2 z-[70] hidden bg-slate-800 text-white text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg no-print transition-opacity">
   </div>
 
   <script>
-    // 若要同步至 Google Sheets，請填入部署後的 GAS Web App URL；留空則僅存於手機本機 LocalStorage
-    const GAS_WEB_APP_URL = "";
+    // 四大類別設定（每類固定 9 格 = 3x3）
+    const CATEGORIES = [
+      { id: "cat_1", name: "辦道上值禮", badgeBg: "bg-indigo-600" },
+      { id: "cat_2", name: "辦道下值禮", badgeBg: "bg-sky-600" },
+      { id: "cat_3", name: "文書", badgeBg: "bg-amber-600" },
+      { id: "cat_4", name: "講三寶", badgeBg: "bg-emerald-600" }
+    ];
 
-    const canvas = document.getElementById("signature-pad");
-    const ctx = canvas.getContext("2d");
-    const placeholder = document.getElementById("pad-placeholder");
-    let isDrawing = false;
-    let hasSigned = false;
-    let records = JSON.parse(localStorage.getItem("mobile_checkin_records") || "[]");
+    const STORAGE_KEY = "duty_grid_signatures_v1";
+    const TITLE_KEY = "duty_grid_title_v1";
 
-    // 顯示今日日期
-    document.getElementById("current-date").textContent = new Date().toLocaleDateString("zh-TW", {
+    let gridData = {};
+    try {
+      gridData = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    } catch (e) {
+      gridData = {};
+    }
+
+    let activeCellKey = null;
+    let confirmActionType = null;
+
+    // 顯示Toast提示
+    function showToast(msg) {
+      const toast = document.getElementById("toast-box");
+      toast.textContent = msg;
+      toast.classList.remove("hidden");
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => {
+        toast.classList.add("hidden");
+      }, 2200);
+    }
+
+    // 初始化日期與標題
+    document.getElementById("sheet-date").textContent = new Date().toLocaleDateString("zh-TW", {
       year: "numeric", month: "long", day: "numeric", weekday: "long"
     });
 
-    // 初始化高解析度 Canvas
-    function resizeCanvas() {
+    const titleInput = document.getElementById("sheet-title");
+    const savedTitle = localStorage.getItem(TITLE_KEY);
+    if (savedTitle) {
+      titleInput.value = savedTitle;
+    }
+    titleInput.addEventListener("input", (e) => {
+      localStorage.setItem(TITLE_KEY, e.target.value);
+    });
+
+    // 渲染快速導覽與四大類 3x3 格子
+    function renderAll() {
+      const navEl = document.getElementById("quick-nav");
+      const containerEl = document.getElementById("categories-container");
+
+      navEl.innerHTML = CATEGORIES.map(cat => `
+        <a href="#section-${cat.id}" class="text-center text-xs font-bold py-2 px-1 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 truncate transition">
+          ${cat.name}
+        </a>
+      `).join("");
+
+      let totalSigned = 0;
+
+      containerEl.innerHTML = CATEGORIES.map(cat => {
+        let cellsHtml = "";
+        for (let i = 0; i < 9; i++) {
+          const cellKey = `${cat.id}_${i}`;
+          const record = gridData[cellKey];
+          if (record) totalSigned++;
+
+          cellsHtml += `
+            <button type="button" onclick="openModal('${cat.id}', ${i})"
+              class="sig-cell relative h-24 sm:h-28 rounded-xl border ${record ? "border-indigo-300 bg-white shadow-2xs" : "border-dashed border-slate-300 bg-slate-50 hover:bg-indigo-50/50"} p-1.5 flex flex-col justify-between items-center transition overflow-hidden group">
+              <div class="w-full flex justify-between items-center text-[11px] text-slate-400 px-0.5">
+                <span class="font-bold text-slate-500">#${i + 1}</span>
+                <span class="truncate max-w-[72%] text-slate-700 font-medium">${record?.note ? escapeHtml(record.note) : ""}</span>
+              </div>
+              ${record
+                ? `<img src="${record.signature}" alt="簽名" class="max-h-14 sm:max-h-16 w-full object-contain my-auto" />
+                   <span class="text-[10px] text-slate-400 leading-none no-print">${record.time}</span>`
+                : `<span class="text-xs text-slate-400 my-auto group-hover:text-indigo-600 transition no-print">點擊簽名</span>`
+              }
+            </button>
+          `;
+        }
+
+        return `
+          <section id="section-${cat.id}" class="category-card bg-white rounded-2xl p-4 shadow-sm border border-slate-200 scroll-mt-4">
+            <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
+              <h2 class="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
+                <span class="w-2 h-5 rounded-full ${cat.badgeBg} inline-block"></span>
+                ${cat.name}
+              </h2>
+              <span class="text-xs font-medium text-slate-400 no-print">3 × 3 簽到區</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 sm:gap-3">
+              ${cellsHtml}
+            </div>
+          </section>
+        `;
+      }).join("");
+
+      document.getElementById("signed-count").textContent = totalSigned;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // --- 手寫簽名板邏輯 ---
+    const modal = document.getElementById("sig-modal");
+    const canvas = document.getElementById("signature-pad");
+    const ctx = canvas.getContext("2d");
+    const placeholder = document.getElementById("pad-placeholder");
+    const noteInput = document.getElementById("signer-note");
+    const deleteBtn = document.getElementById("delete-cell-btn");
+    const saveBtn = document.getElementById("save-sig-btn");
+
+    let isDrawing = false;
+    let hasDrawn = false;
+
+    function initCanvas() {
       const ratio = Math.max(window.devicePixelRatio || 1, 1);
       const rect = canvas.getBoundingClientRect();
       canvas.width = rect.width * ratio;
       canvas.height = rect.height * ratio;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.scale(ratio, ratio);
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.2;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.strokeStyle = "#0f172a";
     }
-    window.addEventListener("resize", () => {
-      if (!hasSigned) resizeCanvas();
-    });
-    resizeCanvas();
 
-    // 取得觸控或滑鼠座標
+    function clearPad() {
+      const rect = canvas.getBoundingClientRect();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      hasDrawn = false;
+      placeholder.style.display = "flex";
+    }
+
+    window.openModal = function(catId, index) {
+      const category = CATEGORIES.find(c => c.id === catId);
+      activeCellKey = `${catId}_${index}`;
+      const existing = gridData[activeCellKey];
+
+      document.getElementById("modal-category-badge").textContent = category.name;
+      document.getElementById("modal-slot-title").textContent = `第 ${index + 1} 格簽到`;
+      noteInput.value = existing?.note || "";
+
+      if (existing) {
+        deleteBtn.classList.remove("hidden");
+        saveBtn.classList.remove("col-span-2");
+        saveBtn.classList.add("col-span-1");
+      } else {
+        deleteBtn.classList.add("hidden");
+        saveBtn.classList.remove("col-span-1");
+        saveBtn.classList.add("col-span-2");
+      }
+
+      modal.classList.remove("hidden");
+      requestAnimationFrame(() => {
+        initCanvas();
+        clearPad();
+      });
+    };
+
+    window.closeModal = function() {
+      modal.classList.add("hidden");
+      activeCellKey = null;
+    };
+
     function getPos(e) {
       const rect = canvas.getBoundingClientRect();
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -120,134 +342,98 @@
       return { x: clientX - rect.left, y: clientY - rect.top };
     }
 
-    function startDraw(e) {
+    canvas.addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
       isDrawing = true;
-      hasSigned = true;
+      hasDrawn = true;
       placeholder.style.display = "none";
       const pos = getPos(e);
       ctx.beginPath();
       ctx.moveTo(pos.x, pos.y);
-    }
+    });
 
-    function draw(e) {
+    canvas.addEventListener("pointermove", (e) => {
       if (!isDrawing) return;
       e.preventDefault();
       const pos = getPos(e);
       ctx.lineTo(pos.x, pos.y);
       ctx.stroke();
-    }
+    });
 
-    function endDraw(e) {
+    canvas.addEventListener("pointerup", (e) => {
       if (!isDrawing) return;
-      e.preventDefault();
       isDrawing = false;
-    }
+      if (canvas.hasPointerCapture(e.pointerId)) {
+        canvas.releasePointerCapture(e.pointerId);
+      }
+    });
 
-    // 綁定 Pointer / Touch 事件
-    canvas.addEventListener("pointerdown", startDraw);
-    canvas.addEventListener("pointermove", draw);
-    canvas.addEventListener("pointerup", endDraw);
-    canvas.addEventListener("pointercancel", endDraw);
+    canvas.addEventListener("pointercancel", () => {
+      isDrawing = false;
+    });
 
-    // 清除簽名板
-    function clearSignature() {
-      const rect = canvas.getBoundingClientRect();
-      ctx.clearRect(0, 0, rect.width, rect.height);
-      hasSigned = false;
-      placeholder.style.display = "flex";
-    }
-    document.getElementById("clear-btn").addEventListener("click", clearSignature);
+    document.getElementById("clear-pad-btn").addEventListener("click", clearPad);
 
-    // 渲染列表
-    function renderRecords() {
-      const listEl = document.getElementById("records-list");
-      document.getElementById("record-count").textContent = records.length;
-
-      if (records.length === 0) {
-        listEl.innerHTML = `<p class="text-sm text-slate-400 text-center py-6">目前尚無簽到紀錄</p>`;
+    saveBtn.addEventListener("click", () => {
+      if (!hasDrawn) {
+        showToast("請先在簽名區手寫簽名！");
         return;
       }
+      const dataUrl = canvas.toDataURL("image/png");
+      const nowTime = new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false });
 
-      listEl.innerHTML = records.map((item, idx) => `
-        <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
-          <div>
-            <div class="font-bold text-slate-800">${item.name} <span class="text-xs font-normal text-slate-500">${item.unit ? `(${item.unit})` : ""}</span></div>
-            <div class="text-xs text-slate-400 mt-0.5">${item.time}</div>
-          </div>
-          <div class="flex items-center gap-3">
-            <img src="${item.signature}" alt="簽名" class="h-10 w-24 object-contain bg-white border border-slate-200 rounded-md" />
-            <button onclick="deleteRecord(${idx})" class="text-slate-400 hover:text-rose-500 text-xs px-1">刪除</button>
-          </div>
-        </div>
-      `).join("");
-    }
+      gridData[activeCellKey] = {
+        signature: dataUrl,
+        note: noteInput.value.trim(),
+        time: nowTime
+      };
 
-    window.deleteRecord = function(idx) {
-      if (!confirm("確定要刪除此筆簽到紀錄嗎？")) return;
-      records.splice(idx, 1);
-      localStorage.setItem("mobile_checkin_records", JSON.stringify(records));
-      renderRecords();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(gridData));
+      closeModal();
+      renderAll();
+      showToast("簽名已儲存");
+    });
+
+    // --- 確認對話框邏輯 ---
+    window.openConfirmModal = function(type) {
+      confirmActionType = type;
+      const titleEl = document.getElementById("confirm-title");
+      const msgEl = document.getElementById("confirm-message");
+
+      if (type === "cell") {
+        titleEl.textContent = "刪除此格簽名";
+        msgEl.textContent = "確定要清除這一格的簽名紀錄嗎？";
+      } else {
+        titleEl.textContent = "清空全部簽名";
+        msgEl.textContent = "確定要清空所有 36 格的簽名紀錄嗎？此動作無法復原。";
+      }
+      document.getElementById("confirm-modal").classList.remove("hidden");
     };
 
-    // 表單送出
-    document.getElementById("checkin-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const name = document.getElementById("user-name").value.trim();
-      const unit = document.getElementById("user-unit").value.trim();
+    window.closeConfirmModal = function() {
+      document.getElementById("confirm-modal").classList.add("hidden");
+      confirmActionType = null;
+    };
 
-      if (!name) return alert("請輸入姓名！");
-      if (!hasSigned) return alert("請先在簽名區完成手寫簽名！");
-
-      const submitBtn = document.getElementById("submit-btn");
-      submitBtn.disabled = true;
-      submitBtn.textContent = "處理中...";
-
-      const signatureDataUrl = canvas.toDataURL("image/png");
-      const timestamp = new Date().toLocaleString("zh-TW", { hour12: false });
-      const newRecord = { name, unit, time: timestamp, signature: signatureDataUrl };
-
-      // 1. 存入本機 LocalStorage
-      records.unshift(newRecord);
-      localStorage.setItem("mobile_checkin_records", JSON.stringify(records));
-      renderRecords();
-
-      // 2. 若有設定 GAS URL，同步傳送至雲端
-      if (GAS_WEB_APP_URL) {
-        try {
-          await fetch(GAS_WEB_APP_URL, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(newRecord)
-          });
-        } catch (err) {
-          console.error("雲端同步失敗，已保留本機紀錄：", err);
-        }
+    document.getElementById("confirm-exec-btn").addEventListener("click", () => {
+      if (confirmActionType === "cell" && activeCellKey) {
+        delete gridData[activeCellKey];
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(gridData));
+        closeConfirmModal();
+        closeModal();
+        renderAll();
+        showToast("已清除該格簽名");
+      } else if (confirmActionType === "all") {
+        gridData = {};
+        localStorage.removeItem(STORAGE_KEY);
+        closeConfirmModal();
+        renderAll();
+        showToast("已清空全部簽名紀錄");
       }
-
-      // 重置表單
-      document.getElementById("user-name").value = "";
-      document.getElementById("user-unit").value = "";
-      clearSignature();
-      submitBtn.disabled = false;
-      submitBtn.innerHTML = `<span>確認送出簽到</span>`;
     });
 
-    // 匯出 CSV
-    document.getElementById("export-csv-btn").addEventListener("click", () => {
-      if (records.length === 0) return alert("目前沒有資料可匯出");
-      const bom = "\uFEFF";
-      const header = "姓名,單位/組別,簽到時間\n";
-      const rows = records.map(r => `"${r.name}","${r.unit}","${r.time}"`).join("\n");
-      const blob = new Blob([bom + header + rows], { type: "text/csv;charset=utf-8;" });
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = `簽到紀錄_${new Date().toISOString().slice(0, 10)}.csv`;
-      link.click();
-    });
-
-    renderRecords();
+    renderAll();
   </script>
 </body>
 </html>
