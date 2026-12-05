@@ -284,6 +284,28 @@
           取消
         </button>
         <button type="button" id="confirm-exec-btn"
+          class="py-2.5 rounded-xl font-bold text-sm bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">
+          確定執行
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 輕量級提示訊息框 (Toast) -->
+  <div id="toast-box" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] hidden bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg transition-all no-print"></div>
+
+  <script>
+    // 綁定您的 Google Apps Script 網頁應用程式網址
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbxnB3DmoTqSYlEcHjD29vGAhSBTV2BG-e7XOdwnhh8dv84RlH3R_qD0HUI26xEuummI/exec";
+
+    // 四大類別設定（每類固定 9 格 = 3x3）
+    const CATEGORIES = [
+      { id: "cat_1", name: "辦道上值禮", badgeBg: "bg-indigo-600" },
+      { id: "cat_2", name: "辦道下值禮", badgeBg: "bg-sky-600" },
+      { id: "cat_3", name: "文書", badgeBg: "bg-amber-500" },
+      { id: "cat_4", name: "講三寶", badgeBg: "bg-emerald-600" }
+    ];
+
     const USER_KEY = "duty_grid_user_v5";
     const LOCAL_USERS_KEY = "duty_grid_local_users_v5";
 
