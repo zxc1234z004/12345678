@@ -241,9 +241,9 @@
         <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-2 rounded-xl hover:bg-slate-100 text-xl leading-none transition">&times;</button>
       </div>
 
-      <!-- 辦道日期（選填，預設帶入今日日期並可直接點選日曆） -->
+      <!-- 辦道日期 / 考核日期（選填，預設帶入今日日期並可直接點選日曆） -->
       <div class="mb-3">
-        <label for="signer-note" class="block text-xs font-medium text-slate-500 mb-1">辦道日期（選填）</label>
+        <label id="signer-note-label" for="signer-note" class="block text-xs font-medium text-slate-500 mb-1">辦道日期（選填）</label>
         <input type="date" id="signer-note"
           class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none bg-white" />
       </div>
@@ -1010,17 +1010,20 @@
       const isHeaderSlot = index === "header";
       const cellKey = `${catId}_${index}`;
       const slotLabel = isHeaderSlot ? "考核人簽名" : `第 ${index + 1} 格`;
+      const dateFieldLabel = isHeaderSlot ? "考核日期" : "辦道日期";
       activeMeta = {
         cellKey,
         catId,
         catName,
         slotNum: isHeaderSlot ? "考核人簽名" : index + 1,
-        slotLabel
+        slotLabel,
+        dateFieldLabel
       };
       const existing = gridData[cellKey];
 
       document.getElementById("modal-category-badge").textContent = catName;
       document.getElementById("modal-slot-title").textContent = `${slotLabel} 簽到`;
+      document.getElementById("signer-note-label").textContent = `${dateFieldLabel}（選填）`;
       const todayIso = new Date().toLocaleDateString("en-CA");
       noteInput.value = existing?.note ? existing.note.replace(/\//g, "-") : todayIso;
 
@@ -1055,7 +1058,6 @@
 
     canvas.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      canvas.setPointerCapture(e.pointerId);
       isDrawing = true;
       hasDrawn = true;
       placeholder.style.display = "none";
@@ -1072,18 +1074,8 @@
       ctx.stroke();
     });
 
-    canvas.addEventListener("pointerup", (e) => {
-      if (!isDrawing) return;
-      isDrawing = false;
-      if (canvas.hasPointerCapture(e.pointerId)) {
-        canvas.releasePointerCapture(e.pointerId);
-      }
-    });
-
-    canvas.addEventListener("pointercancel", () => {
-      isDrawing = false;
-    });
-
+    canvas.addEventListener("pointerup", () => { isDrawing = false; });
+    canvas.addEventListener("pointercancel", () => { isDrawing = false; });
     document.getElementById("clear-pad-btn").addEventListener("click", clearPad);
 
     saveBtn.addEventListener("click", async () => {
@@ -1098,7 +1090,7 @@
       const dataUrl = canvas.toDataURL("image/png");
       const nowDate = new Date().toLocaleDateString("zh-TW", { year: "numeric", month: "2-digit", day: "2-digit" });
       const note = noteInput.value.trim().replace(/-/g, "/");
-      const { cellKey, catName, slotNum, slotLabel } = activeMeta;
+      const { cellKey, catName, slotNum, slotLabel, dateFieldLabel } = activeMeta;
       const isUpdate = Boolean(gridData[cellKey]);
 
       gridData[cellKey] = {
@@ -1108,10 +1100,10 @@
         operator: currentUser.name
       };
       localStorage.setItem(getUserStorageKey(currentUser.account), JSON.stringify(gridData));
-      addLocalLog(isUpdate ? "修改重簽" : "新增簽名", `${catName} (${slotLabel})`, note ? `辦道日期：${note}` : "無填寫辦道日期");
+      addLocalLog(isUpdate ? "修改重簽" : "新增簽名", `${catName} (${slotLabel})`, note ? `${dateFieldLabel}：${note}` : `無填寫${dateFieldLabel}`);
       renderAll();
       closeModal();
-      showToast("個人簽名已儲存並同步中");
+      showToast("簽名已儲存");
 
       saveBtn.disabled = false;
       saveBtn.textContent = "確認送出簽名";
@@ -1127,26 +1119,25 @@
       });
     });
 
-    // --- 自訂確認對話框邏輯 ---
+    // --- 自訂確認視窗邏輯 ---
     window.openConfirmModal = function(type) {
       confirmActionType = type;
       const titleEl = document.getElementById("confirm-title");
       const msgEl = document.getElementById("confirm-message");
       const execBtn = document.getElementById("confirm-exec-btn");
 
-      if (type === "cell") {
-        titleEl.textContent = "刪除此格簽名";
-        msgEl.textContent = "確定要清除這一格的簽名紀錄嗎？此動作將寫入個人操作日誌。";
-        execBtn.textContent = "確定刪除";
-      } else if (type === "all") {
-        const userName = currentUser ? currentUser.name : "目前帳號";
-        titleEl.textContent = "清空個人全部簽名";
-        msgEl.textContent = `僅清空目前登入帳號（${userName}）的 36 格簽名紀錄，不影響其他人員。確定要執行嗎？`;
-        execBtn.textContent = "全部清空";
-      } else if (type === "logout") {
+      if (type === "logout") {
         titleEl.textContent = "登出 / 切換帳號";
-        msgEl.textContent = "確定要登出目前的執勤帳號嗎？登出後可切換其他帳號檢視其專屬紀錄。";
+        msgEl.textContent = `確定要登出目前帳號「${currentUser?.name || ""}」嗎？您的個人簽名紀錄已安全保存。`;
         execBtn.textContent = "確定登出";
+      } else if (type === "cell" && activeMeta) {
+        titleEl.textContent = "刪除單格簽名";
+        msgEl.textContent = `確定要清除「${activeMeta.catName} - ${activeMeta.slotLabel}」的簽名紀錄嗎？`;
+        execBtn.textContent = "確定刪除";
+      } else {
+        titleEl.textContent = "清空個人全部簽到格";
+        msgEl.textContent = `確定要清空「${currentUser?.name || ""}」目前所有 40 格的簽名紀錄嗎？此動作會寫入個人操作日誌且無法復原。`;
+        execBtn.textContent = "全部清空";
       }
       document.getElementById("confirm-modal").classList.remove("hidden");
     };
@@ -1157,30 +1148,35 @@
     };
 
     document.getElementById("confirm-exec-btn").addEventListener("click", async () => {
-      if (confirmActionType === "cell" && activeMeta && currentUser) {
-        const { cellKey, catName, slotLabel } = activeMeta;
+      const action = confirmActionType;
+      closeConfirmModal();
+
+      if (action === "logout") {
+        executeLogout();
+        return;
+      }
+
+      if (action === "cell" && activeMeta) {
+        const { cellKey, catName, slotLabel, dateFieldLabel } = activeMeta;
         const oldNote = gridData[cellKey]?.note || "無";
         delete gridData[cellKey];
         localStorage.setItem(getUserStorageKey(currentUser.account), JSON.stringify(gridData));
-        addLocalLog("刪除簽名", `${catName} (${slotLabel})`, `原備註：${oldNote}`);
-        closeConfirmModal();
-        closeModal();
+        addLocalLog("刪除簽名", `${catName} (${slotLabel})`, `原${dateFieldLabel}：${oldNote}`);
         renderAll();
-        showToast("已清除該格簽名");
+        closeModal();
+        showToast("已刪除此格簽名");
         await postToCloud({ action: "delete", cellKey });
-      } else if (confirmActionType === "all" && currentUser) {
+      } else if (action === "all") {
         gridData = {};
         localStorage.removeItem(getUserStorageKey(currentUser.account));
-        addLocalLog("全部清空", "全部 40 格", `僅清空 ${currentUser.name} (${currentUser.account}) 的個人簽到資料`);
-        closeConfirmModal();
+        addLocalLog("全部清空", "個人全部 40 格", `僅清空 ${currentUser.name} 的個人考核簽名紀錄`);
         renderAll();
-        showToast(`已清空 ${currentUser.name} 的全部簽名紀錄`);
+        showToast("已清空個人全部簽到格");
         await postToCloud({ action: "reset" });
-      } else if (confirmActionType === "logout") {
-        executeLogout();
       }
     });
 
+    // 啟動檢查
     checkAuth();
   </script>
 </body>
