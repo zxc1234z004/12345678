@@ -129,31 +129,27 @@
         </button>
       </form>
 
-      <!-- 表單 B：註冊新帳號表單（僅單位單選、區域單選、姓名） -->
+      <!-- 表單 B：註冊新帳號表單（從「單位區域設定」工作表讀取連動） -->
       <form id="register-form" class="space-y-4 hidden">
+        <div class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+          <span id="reg-options-status" class="text-[11px] text-slate-500">正在同步單位區域選項...</span>
+          <button type="button" onclick="fetchSheetUsers()"
+            class="text-[11px] font-bold text-emerald-600 hover:text-emerald-800 underline">
+            重新載入選項
+          </button>
+        </div>
         <div>
           <label for="reg-unit" class="block text-xs font-semibold text-slate-600 mb-1">單位（單選）</label>
-          <select id="reg-unit"
+          <select id="reg-unit" onchange="onRegUnitChange()"
             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
-            <option value="">請選擇單位（選填）</option>
-            <option value="基礎忠恕">基礎忠恕</option>
-            <option value="發一崇德">發一崇德</option>
-            <option value="發一靈隱">發一靈隱</option>
-            <option value="發一天元">發一天元</option>
-            <option value="安東道場">安東道場</option>
-            <option value="其他單位">其他單位</option>
+            <option value="">載入中...</option>
           </select>
         </div>
         <div>
           <label for="reg-area" class="block text-xs font-semibold text-slate-600 mb-1">區域（單選）</label>
           <select id="reg-area"
             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
-            <option value="">請選擇區域（選填）</option>
-            <option value="北區">北區</option>
-            <option value="中區">中區</option>
-            <option value="南區">南區</option>
-            <option value="東區">東區</option>
-            <option value="海外區">海外區</option>
+            <option value="">請先選擇單位</option>
           </select>
         </div>
         <div>
@@ -209,7 +205,7 @@
 
         <div class="flex flex-wrap items-center gap-1.5 no-print">
           <span class="text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100 px-2.5 py-1.5 rounded-xl">
-            已簽 <span id="signed-count">0</span> / 36
+            已簽 <span id="signed-count">0</span> / 40
           </span>
           <button type="button" onclick="syncFromCloud()"
             class="text-xs font-bold bg-sky-600 hover:bg-sky-700 active:scale-95 text-white px-2.5 py-2 rounded-xl shadow-sm transition">
@@ -358,6 +354,15 @@
     let gridData = {};
     let auditLogs = [];
     let sheetUsersList = [];
+    let sheetUnitAreas = [
+      { unit: "基礎忠恕", area: "北區" },
+      { unit: "基礎忠恕", area: "中區" },
+      { unit: "基礎忠恕", area: "南區" },
+      { unit: "發一崇德", area: "北區" },
+      { unit: "發一崇德", area: "中區" },
+      { unit: "發一崇德", area: "南區" },
+      { unit: "總務組", area: "北區" }
+    ];
     let localUsers = safeJsonParse(LOCAL_USERS_KEY, [
       { account: "admin", password: "0000", name: "admin", unit: "總務組 / 北區", role: "admin" }
     ]);
@@ -444,7 +449,9 @@
 
     async function fetchSheetUsers() {
       const statusEl = document.getElementById("sheet-users-status");
+      const regStatusEl = document.getElementById("reg-options-status");
       if (statusEl) statusEl.textContent = "正在從試算表讀取名單...";
+      if (regStatusEl) regStatusEl.textContent = "正在同步單位區域選項...";
 
       try {
         const res = await fetch(`${GAS_URL}?action=getUsers`);
@@ -469,8 +476,18 @@
             role: u.role
           }));
           localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(localUsers));
+
+          if (Array.isArray(json.unitAreas) && json.unitAreas.length > 0) {
+            sheetUnitAreas = json.unitAreas.map(item => ({
+              unit: String(item.unit || "").trim(),
+              area: String(item.area || "").trim()
+            })).filter(item => item.unit || item.area);
+          }
+
           if (statusEl) statusEl.textContent = `已從試算表載入 ${sheetUsersList.length} 筆名單`;
+          if (regStatusEl) regStatusEl.textContent = `已載入試算表「單位區域設定」(${sheetUnitAreas.length} 筆)`;
           populateLoginUnitDropdown();
+          populateRegUnitDropdown();
           return;
         }
       } catch (e) {
@@ -490,8 +507,35 @@
         };
       });
       if (statusEl) statusEl.textContent = `已載入快取名單 (${sheetUsersList.length} 筆)`;
+      if (regStatusEl) regStatusEl.textContent = `已載入預設單位區域選項`;
       populateLoginUnitDropdown();
+      populateRegUnitDropdown();
     }
+
+    // --- 註冊表單「單位 / 區域」工作表連動選單 ---
+    function populateRegUnitDropdown() {
+      const regUnitSelect = document.getElementById("reg-unit");
+      if (!regUnitSelect) return;
+
+      const units = [...new Set(sheetUnitAreas.map(item => item.unit).filter(Boolean))];
+      regUnitSelect.innerHTML = `<option value="">請選擇單位（選填）</option>` +
+        units.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join("");
+      onRegUnitChange();
+    }
+
+    window.onRegUnitChange = function() {
+      const selectedUnit = document.getElementById("reg-unit").value;
+      const regAreaSelect = document.getElementById("reg-area");
+      if (!regAreaSelect) return;
+
+      const matched = selectedUnit
+        ? sheetUnitAreas.filter(item => item.unit === selectedUnit)
+        : sheetUnitAreas;
+
+      const areas = [...new Set(matched.map(item => item.area).filter(Boolean))];
+      regAreaSelect.innerHTML = `<option value="">請選擇區域（選填）</option>` +
+        areas.map(a => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join("");
+    };
 
     function populateLoginUnitDropdown() {
       const unitSelect = document.getElementById("login-unit");
@@ -833,16 +877,14 @@
           setStatus("雲端已記錄", "success");
           syncFromCloud();
           return json;
-        } else {
-          setStatus(json.message || "雲端寫入失敗", "error");
         }
       } catch (err) {
-        setStatus("雲端上傳異常，已保留本機紀錄", "error");
+        setStatus("雲端上傳異常", "error");
       }
       return null;
     }
 
-    // --- 渲染四大類 3x3 格子 ---
+    // --- 渲染四大類標題簽到格與 3x3 格子 ---
     function renderAll() {
       const navEl = document.getElementById("quick-nav");
       const containerEl = document.getElementById("categories-container");
@@ -856,6 +898,30 @@
       let totalSigned = 0;
 
       containerEl.innerHTML = CATEGORIES.map(cat => {
+        // 1. 標題列右側專屬簽到格（與下方格子一致，可點擊簽名）
+        const headerKey = `${cat.id}_header`;
+        const headerRecord = gridData[headerKey];
+        if (headerRecord) totalSigned++;
+
+        const headerCellHtml = `
+          <button type="button" onclick="openModal('${cat.id}', '${cat.name}', 'header')"
+            class="sig-cell relative w-32 sm:w-40 h-16 sm:h-20 shrink-0 rounded-xl border ${headerRecord ? "border-indigo-300 bg-white shadow-2xs" : "border-dashed border-slate-300 bg-slate-50 hover:bg-indigo-50/50"} p-1.5 flex flex-col justify-between items-center transition overflow-hidden group">
+            <div class="w-full flex justify-between items-center text-[10px] text-slate-400 px-0.5">
+              <span class="font-bold text-slate-500">總簽</span>
+              <span class="truncate max-w-[70%] text-slate-700 font-semibold">${headerRecord?.note ? escapeHtml(headerRecord.note) : ""}</span>
+            </div>
+            ${headerRecord
+              ? `<img src="${headerRecord.signature}" alt="簽名" class="max-h-9 sm:max-h-11 w-full object-contain bg-white rounded my-auto" />
+                 <div class="w-full flex justify-between items-center text-[9px] text-slate-400 leading-none px-0.5">
+                   <span class="truncate max-w-[60%]">登:${escapeHtml(headerRecord.operator || "")}</span>
+                   <span>${escapeHtml(formatDisplayTime(headerRecord.time))}</span>
+                 </div>`
+              : `<span class="text-xs text-slate-400 my-auto group-hover:text-indigo-600 transition no-print">點擊簽名</span>`
+            }
+          </button>
+        `;
+
+        // 2. 下方 3x3（9 格）簽到格
         let cellsHtml = "";
         for (let i = 0; i < 9; i++) {
           const cellKey = `${cat.id}_${i}`;
@@ -883,12 +949,12 @@
 
         return `
           <section id="section-${cat.id}" class="category-card bg-white rounded-2xl p-4 shadow-sm border border-slate-200 scroll-mt-4">
-            <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
+            <div class="flex items-center justify-between gap-2 mb-3 pb-2.5 border-b border-slate-100">
               <h2 class="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
-                <span class="w-2 h-5 rounded-full ${cat.badgeBg} inline-block"></span>
-                ${cat.name}
+                <span class="w-2 h-5 rounded-full ${cat.badgeBg} inline-block shrink-0"></span>
+                <span>${cat.name}</span>
               </h2>
-              <span class="text-xs font-medium text-slate-400 no-print">點擊簽名</span>
+              ${headerCellHtml}
             </div>
             <div class="grid grid-cols-3 gap-2 sm:gap-3">
               ${cellsHtml}
@@ -941,12 +1007,20 @@
     }
 
     window.openModal = function(catId, catName, index) {
+      const isHeaderSlot = index === "header";
       const cellKey = `${catId}_${index}`;
-      activeMeta = { cellKey, catId, catName, slotNum: index + 1 };
+      const slotLabel = isHeaderSlot ? "總簽名欄" : `第 ${index + 1} 格`;
+      activeMeta = {
+        cellKey,
+        catId,
+        catName,
+        slotNum: isHeaderSlot ? "總簽名欄" : index + 1,
+        slotLabel
+      };
       const existing = gridData[cellKey];
 
       document.getElementById("modal-category-badge").textContent = catName;
-      document.getElementById("modal-slot-title").textContent = `第 ${index + 1} 格簽到`;
+      document.getElementById("modal-slot-title").textContent = `${slotLabel} 簽到`;
       noteInput.value = existing?.note || "";
 
       if (existing) {
@@ -1023,7 +1097,7 @@
       const dataUrl = canvas.toDataURL("image/png");
       const nowTime = new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false });
       const note = noteInput.value.trim();
-      const { cellKey, catName, slotNum } = activeMeta;
+      const { cellKey, catName, slotNum, slotLabel } = activeMeta;
       const isUpdate = Boolean(gridData[cellKey]);
 
       gridData[cellKey] = {
@@ -1033,7 +1107,7 @@
         operator: currentUser.name
       };
       localStorage.setItem(getUserStorageKey(currentUser.account), JSON.stringify(gridData));
-      addLocalLog(isUpdate ? "修改重簽" : "新增簽名", `${catName} (第 ${slotNum} 格)`, note || "無填寫姓名");
+      addLocalLog(isUpdate ? "修改重簽" : "新增簽名", `${catName} (${slotLabel})`, note || "無填寫姓名");
       renderAll();
       closeModal();
       showToast("個人簽名已儲存並同步中");
@@ -1083,11 +1157,11 @@
 
     document.getElementById("confirm-exec-btn").addEventListener("click", async () => {
       if (confirmActionType === "cell" && activeMeta && currentUser) {
-        const { cellKey, catName, slotNum } = activeMeta;
+        const { cellKey, catName, slotLabel } = activeMeta;
         const oldNote = gridData[cellKey]?.note || "無";
         delete gridData[cellKey];
         localStorage.setItem(getUserStorageKey(currentUser.account), JSON.stringify(gridData));
-        addLocalLog("刪除簽名", `${catName} (第 ${slotNum} 格)`, `原備註：${oldNote}`);
+        addLocalLog("刪除簽名", `${catName} (${slotLabel})`, `原備註：${oldNote}`);
         closeConfirmModal();
         closeModal();
         renderAll();
@@ -1096,7 +1170,7 @@
       } else if (confirmActionType === "all" && currentUser) {
         gridData = {};
         localStorage.removeItem(getUserStorageKey(currentUser.account));
-        addLocalLog("全部清空", "全部 36 格", `僅清空 ${currentUser.name} (${currentUser.account}) 的個人簽到資料`);
+        addLocalLog("全部清空", "全部 40 格", `僅清空 ${currentUser.name} (${currentUser.account}) 的個人簽到資料`);
         closeConfirmModal();
         renderAll();
         showToast(`已清空 ${currentUser.name} 的全部簽名紀錄`);
