@@ -379,13 +379,13 @@
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
     }
-
-    // 格式化時間顯示（避免試算表回傳完整日期字串過長）
+    // 格式化日期顯示（僅保留年/月/日，相容舊資料格式）
     function formatDisplayTime(timeVal) {
       const str = String(timeVal || "").trim();
       if (!str) return "";
-      const match = str.match(/(\d{1,2}:\d{2})/);
-      return match ? match[1] : str;
+      const dateMatch = str.match(/(\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2})/);
+      if (dateMatch) return dateMatch[1].replace(/-/g, "/");
+      return str;
     }
 
     // 輕量級提示訊息框
@@ -1095,7 +1095,7 @@
       saveBtn.textContent = "儲存中...";
 
       const dataUrl = canvas.toDataURL("image/png");
-      const nowTime = new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false });
+      const nowDate = new Date().toLocaleDateString("zh-TW", { year: "numeric", month: "2-digit", day: "2-digit" });
       const note = noteInput.value.trim();
       const { cellKey, catName, slotNum, slotLabel } = activeMeta;
       const isUpdate = Boolean(gridData[cellKey]);
@@ -1103,7 +1103,7 @@
       gridData[cellKey] = {
         signature: dataUrl,
         note,
-        time: nowTime,
+        time: nowDate,
         operator: currentUser.name
       };
       localStorage.setItem(getUserStorageKey(currentUser.account), JSON.stringify(gridData));
@@ -1121,7 +1121,7 @@
         category: catName,
         slotNum,
         note,
-        time: nowTime,
+        time: nowDate,
         signature: dataUrl
       });
     });
